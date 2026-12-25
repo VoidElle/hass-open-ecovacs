@@ -7,6 +7,7 @@ License) through ha-ecovacs-t90s (Apache License 2.0), see NOTICE.
 
 import asyncio
 import base64
+from datetime import datetime
 import time
 from typing import TYPE_CHECKING, override
 
@@ -14,8 +15,9 @@ from aiohttp import web
 from deebot_client.device import Device
 
 from homeassistant.components.camera import Camera
-from homeassistant.core import HomeAssistant
+from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.helpers.event import async_call_later
 
 from .controller import EcovacsConfigEntry
 from .entity import EcovacsLiveViewEntity
@@ -33,6 +35,8 @@ _IDLE_JPEG = base64.b64decode(
 _IDLE_KEEPALIVE_SECONDS = 10.0
 _IDLE_CHECK_SECONDS = 0.5
 _LIVE_CHECK_SECONDS = 0.05
+# Reloading a page closes the stream for a moment
+_LAST_VIEWER_GRACE_SECONDS = 10
 
 
 async def async_setup_entry(
@@ -58,6 +62,46 @@ class EcovacsLiveCamera(EcovacsLiveViewEntity, Camera):
         """Initialize the camera."""
         Camera.__init__(self)
         EcovacsLiveViewEntity.__init__(self, device, live_view, "live_view")
+        self._viewers = 0
+        self._started_for_viewers = False
+        self._cancel_stop: CALLBACK_TYPE | None = None
+
+    @callback
+    def _viewer_opened(self) -> None:
+        """Start the live view when somebody opens the stream."""
+        self._viewers += 1
+        if self._cancel_stop is not None:
+            self._cancel_stop()
+            self._cancel_stop = None
+        if not self._live_view.is_active(self.did):
+            self._started_for_viewers = True
+            self.hass.async_create_background_task(
+                self._live_view.async_start(self.did), "ecovacs live view start"
+            )
+
+    @callback
+    def _viewer_closed(self) -> None:
+        """Stop it after the last one left, unless the switch started it."""
+        self._viewers -= 1
+        if self._viewers or not self._started_for_viewers:
+            return
+
+        async def stop(_: datetime) -> None:
+            self._cancel_stop = None
+            self._started_for_viewers = False
+            await self._live_view.async_stop(self.did)
+
+        self._cancel_stop = async_call_later(
+            self.hass, _LAST_VIEWER_GRACE_SECONDS, stop
+        )
+
+    @override
+    async def async_will_remove_from_hass(self) -> None:
+        """Forget the pending stop."""
+        await super().async_will_remove_from_hass()
+        if self._cancel_stop is not None:
+            self._cancel_stop()
+            self._cancel_stop = None
 
     @property
     @override
@@ -124,6 +168,7 @@ class EcovacsLiveCamera(EcovacsLiveViewEntity, Camera):
         last_sequence = -1
         last_keepalive = 0.0
 
+        self._viewer_opened()
         try:
             while True:
                 transport = request.transport
@@ -158,6 +203,7 @@ class EcovacsLiveCamera(EcovacsLiveViewEntity, Camera):
             # aiohttp may raise RuntimeError when a client closes during a write.
             pass
         finally:
+            self._viewer_closed()
             try:
                 await response.write_eof()
             except ConnectionResetError, BrokenPipeError, RuntimeError:

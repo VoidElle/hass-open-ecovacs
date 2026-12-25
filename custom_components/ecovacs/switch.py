@@ -247,27 +247,18 @@ class EcovacsDoNotDisturbSwitch(EcovacsExtraEntity, SwitchEntity):
 class EcovacsLiveViewSwitch(EcovacsLiveViewEntity, SwitchEntity):
     """Switch for the live view."""
 
-    _starting = False
-
     @property
     @override
     def is_on(self) -> bool:
         """Return if the live view is starting or running."""
-        return self._starting or self._live_view.manager.is_streaming(self.did)
+        return self._live_view.is_active(self.did)
 
     @override
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Start the live view."""
-        if self.is_on:
-            return
-        self._starting = True
-        self.async_write_ha_state()
-        try:
-            started = await self._live_view.async_start(self.did)
-        finally:
-            self._starting = False
-            self.async_write_ha_state()
-        if not started:
+        started = await self._live_view.async_start(self.did)
+        # Stopped while it was starting is no failure
+        if not started and self._live_view.manager.status.get(self.did) != "stopped":
             raise HomeAssistantError(
                 translation_domain=DOMAIN,
                 translation_key="live_view_failed",

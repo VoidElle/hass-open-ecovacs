@@ -22,11 +22,13 @@ entities, dashboards and automations stay as they are.
   descriptions in Italian.
 - **Live view** (optional): enter the video PIN of the Ecovacs app in the
   options of the integration. The needed libraries are only installed then.
+  It starts when the video is opened and stops when it is closed. The switch
+  starts it too, then it runs until it is switched off or the time is up.
 
 ## What is not verified yet
 
-The set commands of the new settings, the stop buttons and the live view come
-from other models. They are tested with a simulated robot only.
+The set commands of the new settings and the stop buttons come from other
+models. They are tested with a simulated robot only.
 
 ## Installation
 
