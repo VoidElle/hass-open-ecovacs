@@ -8,6 +8,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any, override
 
 from deebot_client.authentication import Authenticator
+from deebot_client.commands import StationAction
 from deebot_client.commands.json.common import JsonCommand
 from deebot_client.device import Device
 from deebot_client.event_bus import EventBus
@@ -23,6 +24,7 @@ from .const import DOMAIN
 FREE_CLEAN_ROOM_CLASSES = frozenset({"npwtuz"})
 
 _FREE_CLEAN_ROOM = 1
+_STATION_STOP = 4
 
 
 class RawCommand(JsonCommand):
@@ -123,3 +125,8 @@ def free_clean_rooms(rooms: Sequence[float | str]) -> RawCommand:
             },
         },
     )
+
+
+def stop_station_action(action: StationAction) -> RawCommand:
+    """Return the command that stops an action of the station."""
+    return RawCommand("stationAction", {"act": _STATION_STOP, "type": action.value})

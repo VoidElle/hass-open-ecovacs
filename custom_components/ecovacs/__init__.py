@@ -22,6 +22,7 @@ PLATFORMS = [
     Platform.SELECT,
     Platform.SENSOR,
     Platform.SWITCH,
+    Platform.TIME,
     Platform.VACUUM,
 ]
 
@@ -54,6 +55,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: EcovacsConfigEntry) -> N
             name=f"{entry.title}_wait_connect_{device.vacuum['did']}",
         )
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+
+    for _, extras in controller.extras:
+        extras.async_start(entry)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: EcovacsConfigEntry) -> None:

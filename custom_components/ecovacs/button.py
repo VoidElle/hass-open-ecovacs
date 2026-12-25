@@ -16,6 +16,7 @@ from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
+from .commands import async_execute, stop_station_action
 from .const import SUPPORTED_LIFESPANS, SUPPORTED_STATION_ACTIONS
 from .controller import EcovacsConfigEntry
 from .entity import (
@@ -67,6 +68,17 @@ STATION_ENTITY_DESCRIPTIONS = tuple(
 )
 
 
+# Actions of the station that take long enough to stop them
+STATION_STOP_ENTITY_DESCRIPTIONS = tuple(
+    EcovacsStationActionButtonEntityDescription(
+        action=action,
+        key=f"station_stop_{action.name.lower()}",
+        translation_key=f"station_stop_{action.name.lower()}",
+    )
+    for action in (StationAction.WASH_MOP, StationAction.DRY_MOP)
+)
+
+
 LIFESPAN_ENTITY_DESCRIPTIONS = tuple(
     EcovacsLifespanButtonEntityDescription(
         component=component,
@@ -104,6 +116,15 @@ async def async_setup_entry(
         for device in controller.devices
         if device.capabilities.station
         for description in STATION_ENTITY_DESCRIPTIONS
+        if description.action in device.capabilities.station.action.types
+    )
+    entities.extend(
+        EcovacsStationStopButtonEntity(
+            device, device.capabilities.station.action, description
+        )
+        for device in controller.devices
+        if device.capabilities.station
+        for description in STATION_STOP_ENTITY_DESCRIPTIONS
         if description.action in device.capabilities.station.action.types
     )
     async_add_entities(entities)
@@ -152,4 +173,15 @@ class EcovacsStationActionButtonEntity(
         """Press the button."""
         await self._device.execute_command(
             self._capability.execute(self.entity_description.action)
+        )
+
+
+class EcovacsStationStopButtonEntity(EcovacsStationActionButtonEntity):
+    """Button that stops an action of the station."""
+
+    @override
+    async def async_press(self) -> None:
+        """Press the button."""
+        await async_execute(
+            self._device, stop_station_action(self.entity_description.action)
         )

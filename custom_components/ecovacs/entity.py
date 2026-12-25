@@ -1,8 +1,8 @@
 """Ecovacs mqtt entity module."""
 
-from collections.abc import Callable, Coroutine
+from collections.abc import Callable, Coroutine, Mapping
 from dataclasses import dataclass
-from typing import Any, override
+from typing import TYPE_CHECKING, Any, override
 
 from deebot_client.capabilities import Capabilities
 from deebot_client.device import Device
@@ -10,11 +10,17 @@ from deebot_client.events import AvailabilityEvent
 from deebot_client.events.base import Event
 from sucks import EventListener, VacBot
 
+from homeassistant.core import callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity import Entity, EntityDescription
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .const import DOMAIN
+from .extras import DeviceExtras, Setting
+
+if TYPE_CHECKING:
+    from .controller import EcovacsController
 
 
 class EcovacsEntity[CapabilityEntityT](Entity):
@@ -111,6 +117,70 @@ class EcovacsDescriptionEntity[CapabilityEntityT](EcovacsEntity[CapabilityEntity
         """Initialize entity."""
         self.entity_description = entity_description
         super().__init__(device, capability, **kwargs)
+
+
+class EcovacsExtraEntity(EcovacsEntity[None]):
+    """Entity of a setting deebot-client does not know."""
+
+    def __init__(
+        self,
+        device: Device,
+        extras: DeviceExtras,
+        setting: Setting,
+        entity_description: EntityDescription,
+    ) -> None:
+        """Initialize entity."""
+        self.entity_description = entity_description
+        super().__init__(device, None)
+        self._extras = extras
+        self._setting = setting
+
+    @property
+    def _data(self) -> Mapping[str, Any]:
+        """Return the values the robot sent last."""
+        return self._extras.data[self._setting]
+
+    async def _async_set(self, args: dict[str, Any]) -> None:
+        """Change the setting."""
+        await self._extras.async_set(self._setting, args)
+
+    @override
+    async def async_added_to_hass(self) -> None:
+        """Set up the listeners now that hass is ready."""
+        await super().async_added_to_hass()
+        self.async_on_remove(
+            self._extras.async_listen(self._setting, self.async_write_ha_state)
+        )
+
+    @override
+    async def async_update(self) -> None:
+        """Update the entity.
+
+        Only used by the generic entity update service.
+        """
+        await self._extras.async_refresh(self._setting)
+
+
+@callback
+def async_add_extra_entities(
+    controller: EcovacsController,
+    async_add_entities: AddConfigEntryEntitiesCallback,
+    entity_class: Callable[
+        [Device, DeviceExtras, Setting, Any], EcovacsExtraEntity
+    ],
+    setting: Setting,
+    entity_description: EntityDescription,
+) -> None:
+    """Add an entity for every robot, once it is known to have the setting."""
+    for device, extras in controller.extras:
+
+        @callback
+        def add(device: Device = device, extras: DeviceExtras = extras) -> None:
+            async_add_entities(
+                [entity_class(device, extras, setting, entity_description)]
+            )
+
+        extras.async_when_supported(setting, add)
 
 
 @dataclass(kw_only=True, frozen=True)

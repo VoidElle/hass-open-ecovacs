@@ -102,6 +102,15 @@
             },
             "station_action_empty_dustbin": {
                 "name": "Svuota contenitore della polvere"
+            },
+            "station_action_wash_mop": {
+                "name": "Lava mocio"
+            },
+            "station_stop_dry_mop": {
+                "name": "Ferma asciugatura mocio"
+            },
+            "station_stop_wash_mop": {
+                "name": "Ferma lavaggio mocio"
             }
         },
         "event": {
@@ -124,14 +133,26 @@
             }
         },
         "number": {
+            "clean_count": {
+                "name": "Numero di passate"
+            },
             "cut_direction": {
                 "name": "Direzione di taglio"
             },
+            "mop_wash_interval": {
+                "name": "Intervallo lavaggio mocio"
+            },
             "volume": {
                 "name": "Volume"
+            },
+            "water_amount": {
+                "name": "Livello acqua"
             }
         },
         "select": {
+            "active_map": {
+                "name": "Mappa attiva"
+            },
             "auto_empty": {
                 "name": "Frequenza di svuotamento automatico",
                 "state": {
@@ -140,6 +161,46 @@
                     "min_15": "15 minuti",
                     "min_25": "25 minuti",
                     "smart": "Intelligente"
+                }
+            },
+            "cleaning_speed": {
+                "name": "Velocità di pulizia",
+                "state": {
+                    "deep": "Profonda",
+                    "quick": "Rapida",
+                    "standard": "Standard"
+                }
+            },
+            "drying_duration": {
+                "name": "Durata asciugatura mocio",
+                "state": {
+                    "hours_2": "2 ore",
+                    "hours_3": "3 ore",
+                    "hours_4": "4 ore"
+                }
+            },
+            "mop_extension": {
+                "name": "Lavaggio bordi",
+                "state": {
+                    "extreme": "Estremo",
+                    "off": "Spento",
+                    "standard": "Standard"
+                }
+            },
+            "obstacle_sensitivity": {
+                "name": "Sensibilità ostacoli",
+                "state": {
+                    "high": "Alta",
+                    "standard": "Standard"
+                }
+            },
+            "wash_temperature": {
+                "name": "Temperatura lavaggio mocio",
+                "state": {
+                    "cold": "Fredda",
+                    "hot": "Calda",
+                    "max": "Massima",
+                    "warm": "Tiepida"
                 }
             },
             "water_amount": {
@@ -241,11 +302,20 @@
             "advanced_mode": {
                 "name": "Modalità avanzata"
             },
+            "auto_empty": {
+                "name": "Svuotamento automatico"
+            },
+            "auto_update": {
+                "name": "Aggiornamento automatico firmware"
+            },
             "border_spin": {
                 "name": "Rotazione del bordo"
             },
             "carpet_auto_fan_boost": {
                 "name": "Aspirazione automatica potenziata del tappeto"
+            },
+            "child_lock": {
+                "name": "Blocco bambini"
             },
             "clean_preference": {
                 "name": "Preferenza di pulizia"
@@ -253,8 +323,22 @@
             "continuous_cleaning": {
                 "name": "Pulizia continua"
             },
+            "do_not_disturb": {
+                "name": "Non disturbare"
+            },
             "true_detect": {
                 "name": "Rilevamento effettivo"
+            },
+            "voice_assistant": {
+                "name": "Assistente vocale"
+            }
+        },
+        "time": {
+            "do_not_disturb_end": {
+                "name": "Fine non disturbare"
+            },
+            "do_not_disturb_start": {
+                "name": "Inizio non disturbare"
             }
         },
         "vacuum": {

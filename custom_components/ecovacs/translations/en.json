@@ -139,6 +139,12 @@
             },
             "station_action_wash_mop": {
                 "name": "Wash mop"
+            },
+            "station_stop_dry_mop": {
+                "name": "Stop drying mop"
+            },
+            "station_stop_wash_mop": {
+                "name": "Stop washing mop"
             }
         },
         "event": {
@@ -191,11 +197,51 @@
                     "smart": "Smart"
                 }
             },
+            "cleaning_speed": {
+                "name": "Cleaning speed",
+                "state": {
+                    "deep": "Deep",
+                    "quick": "Quick",
+                    "standard": "Standard"
+                }
+            },
+            "drying_duration": {
+                "name": "Mop drying duration",
+                "state": {
+                    "hours_2": "2 hours",
+                    "hours_3": "3 hours",
+                    "hours_4": "4 hours"
+                }
+            },
             "efficiency_mode": {
                 "name": "Efficiency mode",
                 "state": {
                     "energy_efficient_mode": "Energy efficient",
                     "standard_mode": "Standard"
+                }
+            },
+            "mop_extension": {
+                "name": "Edge mopping",
+                "state": {
+                    "extreme": "Extreme",
+                    "off": "Off",
+                    "standard": "Standard"
+                }
+            },
+            "obstacle_sensitivity": {
+                "name": "Obstacle sensitivity",
+                "state": {
+                    "high": "High",
+                    "standard": "Standard"
+                }
+            },
+            "wash_temperature": {
+                "name": "Mop wash temperature",
+                "state": {
+                    "cold": "Cold",
+                    "hot": "Hot",
+                    "max": "Maximum",
+                    "warm": "Warm"
                 }
             },
             "water_amount": {
@@ -354,6 +400,9 @@
             "auto_empty": {
                 "name": "Auto-empty"
             },
+            "auto_update": {
+                "name": "Automatic firmware update"
+            },
             "border_spin": {
                 "name": "Border spin"
             },
@@ -375,6 +424,9 @@
             "cross_map_border_warning": {
                 "name": "Cross map border warning"
             },
+            "do_not_disturb": {
+                "name": "Do not disturb"
+            },
             "move_up_warning": {
                 "name": "Move up warning"
             },
@@ -383,6 +435,17 @@
             },
             "true_detect": {
                 "name": "True detect"
+            },
+            "voice_assistant": {
+                "name": "Voice assistant"
+            }
+        },
+        "time": {
+            "do_not_disturb_end": {
+                "name": "Do not disturb end"
+            },
+            "do_not_disturb_start": {
+                "name": "Do not disturb start"
             }
         },
         "vacuum": {

@@ -1,6 +1,6 @@
 """Ecovacs select entity module."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any, override
 
@@ -22,6 +22,16 @@ from .entity import (
     EcovacsCapabilityEntityDescription,
     EcovacsDescriptionEntity,
     EcovacsEntity,
+    EcovacsExtraEntity,
+    async_add_extra_entities,
+)
+from .extras import (
+    CLEANING_SPEED,
+    DRYING_DURATION,
+    MOP_EXTENSION,
+    OBSTACLE_SENSITIVITY,
+    WASH_INFO,
+    Setting,
 )
 from .util import get_name_key, get_supported_entities
 
@@ -82,6 +92,73 @@ ENTITY_DESCRIPTIONS: tuple[EcovacsSelectEntityDescription, ...] = (
 )
 
 
+@dataclass(kw_only=True, frozen=True)
+class EcovacsExtraSelectEntityDescription(SelectEntityDescription):
+    """Description of a select for a setting deebot-client does not know."""
+
+    entity_category: EntityCategory | None = EntityCategory.CONFIG
+    setting: Setting
+    # Option and the values the robot has with it. The first match is current.
+    values: Mapping[str, Mapping[str, int]]
+    # Values to send back unchanged, if the robot reported them
+    keep: tuple[str, ...] = ()
+
+
+EXTRA_ENTITY_DESCRIPTIONS = (
+    EcovacsExtraSelectEntityDescription(
+        setting=CLEANING_SPEED,
+        values={
+            "quick": {"sweepMode": 2},
+            "standard": {"sweepMode": 0},
+            "deep": {"sweepMode": 1},
+        },
+        key="cleaning_speed",
+        translation_key="cleaning_speed",
+    ),
+    EcovacsExtraSelectEntityDescription(
+        setting=WASH_INFO,
+        values={
+            "cold": {"mode": 0},
+            "warm": {"mode": 1},
+            "hot": {"mode": 2},
+            "max": {"mode": 3},
+        },
+        # deebot-client expects the interval in this command
+        keep=("interval",),
+        key="wash_temperature",
+        translation_key="wash_temperature",
+    ),
+    EcovacsExtraSelectEntityDescription(
+        setting=DRYING_DURATION,
+        values={
+            "hours_2": {"duration": 120},
+            "hours_3": {"duration": 180},
+            "hours_4": {"duration": 240},
+        },
+        key="drying_duration",
+        translation_key="drying_duration",
+    ),
+    EcovacsExtraSelectEntityDescription(
+        setting=MOP_EXTENSION,
+        values={
+            "off": {"enable": 0},
+            "standard": {"enable": 1, "level": 1},
+            "extreme": {"enable": 1, "level": 0},
+        },
+        keep=("level", "frequency"),
+        key="mop_extension",
+        translation_key="mop_extension",
+    ),
+    EcovacsExtraSelectEntityDescription(
+        setting=OBSTACLE_SENSITIVITY,
+        values={"standard": {"level": 1}, "high": {"level": 0}},
+        keep=("enable",),
+        key="obstacle_sensitivity",
+        translation_key="obstacle_sensitivity",
+    ),
+)
+
+
 async def async_setup_entry(
     hass: HomeAssistant,
     config_entry: EcovacsConfigEntry,
@@ -100,6 +177,14 @@ async def async_setup_entry(
     )
     if entities:
         async_add_entities(entities)
+    for description in EXTRA_ENTITY_DESCRIPTIONS:
+        async_add_extra_entities(
+            controller,
+            async_add_entities,
+            EcovacsExtraSelectEntity,
+            description.setting,
+            description,
+        )
 
 
 class EcovacsSelectEntity[EventT: Event](
@@ -214,3 +299,38 @@ class EcovacsActiveMapSelectEntity(
     async def async_select_option(self, option: str) -> None:
         """Change the selected option."""
         await self._device.execute_command(self._major.set(self._option_to_id[option]))
+
+
+class EcovacsExtraSelectEntity(EcovacsExtraEntity, SelectEntity):
+    """Select for a setting deebot-client does not know."""
+
+    entity_description: EcovacsExtraSelectEntityDescription
+
+    @property
+    @override
+    def options(self) -> list[str]:
+        """Return the options."""
+        return list(self.entity_description.values)
+
+    @property
+    @override
+    def current_option(self) -> str | None:
+        """Return the option that matches the values of the robot."""
+        return next(
+            (
+                option
+                for option, values in self.entity_description.values.items()
+                if values.items() <= self._data.items()
+            ),
+            None,
+        )
+
+    @override
+    async def async_select_option(self, option: str) -> None:
+        """Change the selected option."""
+        kept = {
+            key: self._data[key]
+            for key in self.entity_description.keep
+            if key in self._data
+        }
+        await self._async_set({**kept, **self.entity_description.values[option]})

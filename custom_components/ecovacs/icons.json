@@ -92,6 +92,12 @@
       },
       "station_action_wash_mop": {
         "default": "mdi:water-sync"
+      },
+      "station_stop_dry_mop": {
+        "default": "mdi:fan-off"
+      },
+      "station_stop_wash_mop": {
+        "default": "mdi:water-off"
       }
     },
     "event": {
@@ -123,8 +129,23 @@
       "auto_empty": {
         "default": "mdi:delete-empty"
       },
+      "cleaning_speed": {
+        "default": "mdi:speedometer"
+      },
+      "drying_duration": {
+        "default": "mdi:fan-clock"
+      },
       "efficiency_mode": {
         "default": "mdi:leaf"
+      },
+      "mop_extension": {
+        "default": "mdi:border-outside"
+      },
+      "obstacle_sensitivity": {
+        "default": "mdi:eye-settings"
+      },
+      "wash_temperature": {
+        "default": "mdi:thermometer-water"
       },
       "water_amount": {
         "default": "mdi:water"
@@ -256,6 +277,9 @@
       "auto_empty": {
         "default": "mdi:delete-empty"
       },
+      "auto_update": {
+        "default": "mdi:cellphone-arrow-down"
+      },
       "border_spin": {
         "default": "mdi:rotate-right"
       },
@@ -277,6 +301,9 @@
       "cross_map_border_warning": {
         "default": "mdi:border-none-variant"
       },
+      "do_not_disturb": {
+        "default": "mdi:minus-circle"
+      },
       "move_up_warning": {
         "default": "mdi:arrow-up-bold-box-outline"
       },
@@ -285,6 +312,17 @@
       },
       "true_detect": {
         "default": "mdi:laser-pointer"
+      },
+      "voice_assistant": {
+        "default": "mdi:microphone"
+      }
+    },
+    "time": {
+      "do_not_disturb_end": {
+        "default": "mdi:clock-end"
+      },
+      "do_not_disturb_start": {
+        "default": "mdi:clock-start"
       }
     }
   },

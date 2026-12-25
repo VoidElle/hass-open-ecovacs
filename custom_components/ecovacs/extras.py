@@ -1,0 +1,269 @@
+"""Robot settings and station errors that deebot-client does not know.
+
+The robot is asked once for every setting. Only what it answers gets an
+entity, which is added when the answer arrives, so a robot that is offline
+does not delay Home Assistant. Values are kept up to date with the messages
+the robot sends on its own (``onWashInfo`` for ``getWashInfo``).
+
+The payloads were collected by ha-ecovacs-t90s (Apache License 2.0, see
+NOTICE) from deebot-client issues #555, #2027 and #2028.
+"""
+
+import asyncio
+from collections.abc import Mapping
+from dataclasses import dataclass
+import json
+import logging
+from typing import Any
+
+from deebot_client.device import Device
+from deebot_client.events import AvailabilityEvent, StateEvent, StationEvent
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
+
+from .commands import RawCommand, async_execute
+
+_LOGGER = logging.getLogger(__name__)
+
+# Pauses before asking again for what the robot did not answer. A robot that
+# comes back online is asked immediately.
+_PROBE_DELAYS = (0, 60, 300, 1800, 3600, 3600, 3600)
+_STATION_REFRESH_DELAY = 5
+
+# Station codes that are no error. 314 ("silver ion module not installed") is
+# always listed by stations that do not have this optional module.
+_IGNORED_STATION_CODES = frozenset({0, 100, 314})
+
+
+@dataclass(frozen=True)
+class Setting:
+    """Something to read with a get command and, maybe, change with a set one."""
+
+    get: str
+    required: frozenset[str]
+    set: str | None = None
+
+    @property
+    def message(self) -> str:
+        """Return the common part of the get command and of its message."""
+        return self.get.removeprefix("get").lower()
+
+
+WASH_INFO = Setting("getWashInfo", frozenset({"mode"}), "setWashInfo")
+DRYING_DURATION = Setting(
+    "getDryingDuration", frozenset({"duration"}), "setDryingDuration"
+)
+CLEANING_SPEED = Setting(
+    "getCustomAreaMode", frozenset({"sweepMode"}), "setCustomAreaMode"
+)
+MOP_EXTENSION = Setting(
+    "getMopExpandState", frozenset({"enable", "level"}), "setMopExpandState"
+)
+OBSTACLE_SENSITIVITY = Setting(
+    "getTrueDetect", frozenset({"enable", "level"}), "setTrueDetect"
+)
+DO_NOT_DISTURB = Setting("getBlock", frozenset({"enable", "start", "end"}), "setBlock")
+STATION_STATE = Setting("getStationState", frozenset({"content"}))
+
+SETTINGS = (
+    WASH_INFO,
+    DRYING_DURATION,
+    CLEANING_SPEED,
+    MOP_EXTENSION,
+    OBSTACLE_SENSITIVITY,
+    DO_NOT_DISTURB,
+    STATION_STATE,
+)
+_BY_MESSAGE = {setting.message: setting for setting in SETTINGS}
+
+
+def station_errors(data: Mapping[str, Any]) -> list[int]:
+    """Return the error codes the station reports."""
+    content = data.get("content")
+    errors = content.get("error") if isinstance(content, Mapping) else None
+    if not isinstance(errors, list):
+        errors = [errors]
+    codes: list[int] = []
+    for error in errors:
+        try:
+            code = int(error)
+        except TypeError, ValueError:
+            continue
+        if code not in _IGNORED_STATION_CODES and code not in codes:
+            codes.append(code)
+    return codes
+
+
+class DeviceExtras:
+    """Values of the extra settings of one robot."""
+
+    def __init__(self, hass: HomeAssistant, device: Device) -> None:
+        """Initialize. To be created before ``device.initialize``."""
+        self._hass = hass
+        self._device = device
+        self.data: dict[Setting, dict[str, Any]] = {}
+        self._unknown = set(SETTINGS)
+        self._listeners: dict[Setting, list[CALLBACK_TYPE]] = {}
+        self._on_supported: dict[Setting, list[CALLBACK_TYPE]] = {}
+        self._back_online = asyncio.Event()
+        self._refresh_station = asyncio.Event()
+        self._follow_messages()
+
+    def _follow_messages(self) -> None:
+        """Also receive the messages of the robot.
+
+        deebot-client drops the ones it does not know and has no hook for
+        them, so its message handler is wrapped before it subscribes it.
+        """
+        original = getattr(self._device, "_handle_message", None)
+        if original is None:
+            _LOGGER.warning(
+                "deebot-client changed: extra settings changed in the app are"
+                " only noticed after a restart"
+            )
+            return
+
+        def handle(name: str, payload: Any) -> None:
+            original(name, payload)
+            try:
+                self._handle_message(name, payload)
+            except Exception:
+                _LOGGER.exception("Could not handle message %s", name)
+
+        self._device._handle_message = handle  # type: ignore[method-assign]  # noqa: SLF001
+
+    @callback
+    def _handle_message(self, name: str, payload: Any) -> None:
+        """Take the values of a message of the robot."""
+        key = name.removeprefix("on").removesuffix("_V2").lower()
+        if not name.startswith("on") or (setting := _BY_MESSAGE.get(key)) is None:
+            return
+        if isinstance(payload, (bytes, bytearray, str)):
+            payload = json.loads(payload)
+        if isinstance(payload, Mapping) and isinstance(
+            body := payload.get("body"), Mapping
+        ):
+            self._update(setting, body.get("data"))
+
+    @callback
+    def _update(self, setting: Setting, data: Any) -> None:
+        """Store new values. A message may hold only the changed ones."""
+        if not isinstance(data, Mapping):
+            return
+        new = {**self.data.get(setting, {}), **data}
+        if not setting.required <= new.keys():
+            return
+        is_new = setting not in self.data
+        self.data[setting] = new
+        self._unknown.discard(setting)
+        if is_new:
+            for supported in self._on_supported.pop(setting, []):
+                supported()
+        for listener in list(self._listeners.get(setting, [])):
+            listener()
+
+    @callback
+    def async_when_supported(self, setting: Setting, action: CALLBACK_TYPE) -> None:
+        """Call action once the robot is known to have the setting."""
+        if setting in self.data:
+            action()
+        else:
+            self._on_supported.setdefault(setting, []).append(action)
+
+    @callback
+    def async_listen(self, setting: Setting, action: CALLBACK_TYPE) -> CALLBACK_TYPE:
+        """Call action when a value of the setting changes."""
+        listeners = self._listeners.setdefault(setting, [])
+        listeners.append(action)
+        return lambda: listeners.remove(action)
+
+    async def async_refresh(self, setting: Setting) -> None:
+        """Ask the robot for the values of a setting."""
+        command = RawCommand(setting.get)
+        await self._device.execute_command(command)
+        if command.ok:
+            self._update(setting, command.data)
+        if command.answered:
+            # Also when it is not supported: do not ask again
+            self._unknown.discard(setting)
+
+    async def async_set(self, setting: Setting, args: dict[str, Any]) -> None:
+        """Change a setting and read back what the robot made of it."""
+        if setting.set is None:
+            raise NotImplementedError(setting.get)
+        await async_execute(self._device, RawCommand(setting.set, args))
+        self._update(setting, args)
+        await self.async_refresh(setting)
+
+    @callback
+    def async_start(self, entry: ConfigEntry) -> None:
+        """Start asking the robot what it supports."""
+
+        async def on_available(event: AvailabilityEvent) -> None:
+            if event.available:
+                if self._unknown and not self._was_available:
+                    self._back_online.set()
+            self._was_available = event.available
+
+        async def on_state(_: StateEvent | StationEvent) -> None:
+            # The station does not always tell that an error is solved
+            if station_errors(self.data.get(STATION_STATE, {})):
+                self._refresh_station.set()
+
+        self._was_available = True
+        events = self._device.events
+        entry.async_on_unload(events.subscribe(AvailabilityEvent, on_available))
+        entry.async_on_unload(events.subscribe(StateEvent, on_state))
+        if self._device.capabilities.station:
+            entry.async_on_unload(events.subscribe(StationEvent, on_state))
+        for job in (self._probe, self._keep_station_errors_fresh):
+            entry.async_create_background_task(
+                self._hass, job(), f"ecovacs {job.__name__}"
+            )
+
+    async def _probe(self) -> None:
+        """Ask for all settings until the robot answered every one."""
+        for delay in _PROBE_DELAYS:
+            if delay:
+                self._back_online.clear()
+                try:
+                    async with asyncio.timeout(delay):
+                        await self._back_online.wait()
+                except TimeoutError:
+                    pass
+            for setting in SETTINGS:
+                if setting in self._unknown:
+                    await self._refresh_logged(setting)
+            if not self._unknown:
+                break
+        _LOGGER.debug(
+            "Extra settings: supported %s, no answer for %s",
+            [setting.get for setting in self.data],
+            [setting.get for setting in self._unknown],
+        )
+
+    async def _keep_station_errors_fresh(self) -> None:
+        """Read the station errors again after the robot or station moved on."""
+        while True:
+            await self._refresh_station.wait()
+            await asyncio.sleep(_STATION_REFRESH_DELAY)
+            self._refresh_station.clear()
+            await self._refresh_logged(STATION_STATE)
+
+    async def _refresh_logged(self, setting: Setting) -> None:
+        """Refresh from a background task, which must not die."""
+        try:
+            await self.async_refresh(setting)
+        except HomeAssistantError, OSError:
+            _LOGGER.debug("Could not read %s", setting.get, exc_info=True)
+        except Exception:
+            _LOGGER.exception("Could not read %s", setting.get)
+
+    def diagnostics(self) -> dict[str, Any]:
+        """Return the values as the robot sent them."""
+        return {
+            "values": {setting.get: data for setting, data in self.data.items()},
+            "no_answer": sorted(setting.get for setting in self._unknown),
+        }

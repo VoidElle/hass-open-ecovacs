@@ -20,4 +20,4 @@ version 3 or later (see LICENSE). It contains code from these projects:
    https://github.com/basschoren/ha-ecovacs-t90s
    Apache License 2.0 (see LICENSE-APACHE-2.0), Copyright 2026 The
    ha-ecovacs-t90s contributors
-   Parts were adapted for commands.py.
+   Parts were adapted for commands.py and extras.py.

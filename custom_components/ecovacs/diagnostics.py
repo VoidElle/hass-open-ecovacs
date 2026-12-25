@@ -42,4 +42,6 @@ async def async_get_config_entry_diagnostics(
         for device in controller.legacy_devices
     ]
 
+    diag["extras"] = [extras.diagnostics() for _, extras in controller.extras]
+
     return diag

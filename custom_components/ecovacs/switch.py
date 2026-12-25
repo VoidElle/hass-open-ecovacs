@@ -6,7 +6,7 @@ from typing import Any, override
 
 from deebot_client.capabilities import CapabilitySet
 from deebot_client.command import CommandWithMessageHandling
-from deebot_client.events import EnableEvent
+from deebot_client.events import EnableEvent, OtaEvent
 from deebot_client.events.auto_empty import AutoEmptyEvent
 
 from homeassistant.components.switch import SwitchEntity, SwitchEntityDescription
@@ -19,7 +19,10 @@ from .entity import (
     EcovacsCapabilityEntityDescription,
     EcovacsDescriptionEntity,
     EcovacsEntity,
+    EcovacsExtraEntity,
+    async_add_extra_entities,
 )
+from .extras import DO_NOT_DISTURB
 from .util import get_supported_entities
 
 
@@ -33,6 +36,7 @@ class EcovacsSwitchEntityDescription(
     set_fn: Callable[[CapabilitySet, bool], CommandWithMessageHandling] = (
         lambda cap, enabled: cap.set(enabled)
     )
+    value_fn: Callable[[Any], bool | None] = lambda event: event.enabled
 
 
 ENTITY_DESCRIPTIONS: tuple[EcovacsSwitchEntityDescription, ...] = (
@@ -121,6 +125,25 @@ ENTITY_DESCRIPTIONS: tuple[EcovacsSwitchEntityDescription, ...] = (
         translation_key="auto_empty",
         entity_category=EntityCategory.CONFIG,
     ),
+    EcovacsSwitchEntityDescription(
+        capability_fn=lambda c: c.settings.voice_assistant,
+        key="voice_assistant",
+        translation_key="voice_assistant",
+        entity_category=EntityCategory.CONFIG,
+    ),
+    EcovacsSwitchEntityDescription(
+        capability_fn=lambda c: c.settings.ota,
+        value_fn=lambda event: event.auto_enabled,
+        key="auto_update",
+        translation_key="auto_update",
+        entity_category=EntityCategory.CONFIG,
+    ),
+)
+
+DO_NOT_DISTURB_DESCRIPTION = SwitchEntityDescription(
+    key="do_not_disturb",
+    translation_key="do_not_disturb",
+    entity_category=EntityCategory.CONFIG,
 )
 
 
@@ -136,10 +159,17 @@ async def async_setup_entry(
     )
     if entities:
         async_add_entities(entities)
+    async_add_extra_entities(
+        controller,
+        async_add_entities,
+        EcovacsDoNotDisturbSwitch,
+        DO_NOT_DISTURB,
+        DO_NOT_DISTURB_DESCRIPTION,
+    )
 
 
 class EcovacsSwitchEntity(
-    EcovacsDescriptionEntity[CapabilitySet[EnableEvent | AutoEmptyEvent, ...]],
+    EcovacsDescriptionEntity[CapabilitySet[EnableEvent | AutoEmptyEvent | OtaEvent, ...]],
     SwitchEntity,
 ):
     """Ecovacs switch entity."""
@@ -153,8 +183,8 @@ class EcovacsSwitchEntity(
         """Set up the event listeners now that hass is ready."""
         await super().async_added_to_hass()
 
-        async def on_event(event: EnableEvent | AutoEmptyEvent) -> None:
-            self._attr_is_on = event.enabled
+        async def on_event(event: EnableEvent | AutoEmptyEvent | OtaEvent) -> None:
+            self._attr_is_on = self.entity_description.value_fn(event)
             self.async_write_ha_state()
 
         self._subscribe(self._capability.event, on_event)
@@ -172,3 +202,33 @@ class EcovacsSwitchEntity(
         await self._device.execute_command(
             self.entity_description.set_fn(self._capability, False)
         )
+
+
+class EcovacsDoNotDisturbSwitch(EcovacsExtraEntity, SwitchEntity):
+    """Switch for the do not disturb period."""
+
+    @property
+    @override
+    def is_on(self) -> bool:
+        """Return if the period is used."""
+        return self._data["enable"] in (1, True)
+
+    async def _async_enable(self, enable: int) -> None:
+        """Turn the period on or off, keeping its times."""
+        await self._async_set(
+            {
+                "enable": enable,
+                "start": self._data["start"],
+                "end": self._data["end"],
+            }
+        )
+
+    @override
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        """Turn the entity on."""
+        await self._async_enable(1)
+
+    @override
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        """Turn the entity off."""
+        await self._async_enable(0)

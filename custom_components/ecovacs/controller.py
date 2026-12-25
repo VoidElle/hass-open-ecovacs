@@ -9,6 +9,7 @@ import ssl
 
 from deebot_client.api_client import ApiClient
 from deebot_client.authentication import Authenticator, create_rest_config
+from deebot_client.capabilities import DeviceType
 from deebot_client.const import UNDEFINED, UndefinedType
 from deebot_client.device import Device
 from deebot_client.events import FirmwareEvent, NetworkInfoEvent
@@ -42,6 +43,7 @@ from .const import (
     CONF_VERIFY_MQTT_CERTIFICATE,
     DOMAIN,
 )
+from .extras import DeviceExtras
 from .login2 import install_login2
 
 _LOGGER = logging.getLogger(__name__)
@@ -56,6 +58,7 @@ class EcovacsController:
         self._entry = entry
         config = entry.data
         self._devices: list[Device] = []
+        self._extras: dict[str, DeviceExtras] = {}
         self._legacy_devices: list[VacBot] = []
         self._unsubscribe_device_events: list[Callable[[], None]] = []
         rest_url = config.get(CONF_OVERRIDE_REST_URL)
@@ -123,6 +126,11 @@ class EcovacsController:
 
                     async def _init(device: Device) -> None:
                         """Initialize MQTT device."""
+                        if device.capabilities.device_type is DeviceType.VACUUM:
+                            # Wraps the message handler initialize subscribes
+                            self._extras[device.device_info["did"]] = DeviceExtras(
+                                self._hass, device
+                            )
                         await device.initialize(mqtt)
                         self._subscribe_device_info_events(device)
                         self._devices.append(device)
@@ -251,6 +259,15 @@ class EcovacsController:
     def devices(self) -> list[Device]:
         """Return devices."""
         return self._devices
+
+    @property
+    def extras(self) -> list[tuple[Device, DeviceExtras]]:
+        """Return the vacuums with their extra settings."""
+        return [
+            (device, extras)
+            for device in self._devices
+            if (extras := self._extras.get(device.device_info["did"]))
+        ]
 
     @property
     def legacy_devices(self) -> list[VacBot]:
