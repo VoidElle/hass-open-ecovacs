@@ -43,6 +43,7 @@ from .const import (
     DOMAIN,
     InstanceMode,
 )
+from .login2 import install_login2
 from .util import get_client_device_id
 
 _LOGGER = logging.getLogger(__name__)
@@ -172,6 +173,11 @@ class EcovacsConfigFlow(ConfigFlow, domain=DOMAIN):
             user_input[CONF_USERNAME],
             md5(user_input[CONF_PASSWORD]),
         )
+        if not self_hosted:
+            install_login2(
+                self._authenticator._auth_client,  # noqa: SLF001
+                user_input[CONF_PASSWORD],
+            )
         return self._authenticator
 
     async def _async_teardown_authenticator(self) -> None:

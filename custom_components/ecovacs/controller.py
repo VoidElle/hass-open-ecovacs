@@ -42,6 +42,7 @@ from .const import (
     CONF_VERIFY_MQTT_CERTIFICATE,
     DOMAIN,
 )
+from .login2 import install_login2
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -79,6 +80,11 @@ class EcovacsController:
                 else None
             ),
         )
+        if not rest_url:
+            install_login2(
+                self._authenticator._auth_client,  # noqa: SLF001
+                config[CONF_PASSWORD],
+            )
         self._unsubscribe_account_credentials = (
             self._authenticator.subscribe_account_credentials(
                 self._async_store_account_credentials
