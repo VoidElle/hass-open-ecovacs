@@ -11,6 +11,7 @@ from av import VideoFrame
 import pytest
 
 from custom_components.ecovacs import live_view
+from custom_components.ecovacs.camera import EcovacsLiveCamera
 from custom_components.ecovacs.config_flow import EcovacsConfigFlow
 from custom_components.ecovacs.diagnostics import async_get_config_entry_diagnostics
 from custom_components.ecovacs.live_view import LiveViewManager
@@ -237,7 +238,7 @@ async def _set_pin(hass: HomeAssistant, entry: ConfigEntry) -> None:
     flow = await hass.config_entries.options.async_init(entry.entry_id)
     assert flow["step_id"] == "init"
     await hass.config_entries.options.async_configure(
-        flow["flow_id"], {"live_view_pin": "0000", "auto_stop_minutes": 5}
+        flow["flow_id"], {"live_view_pin": "0000"}
     )
     await hass.async_block_till_done()
 
@@ -251,7 +252,11 @@ class FakeManager:
         self.starts = 0
         self.gate = asyncio.Event()
         self.gate.set()
+        self.ended = asyncio.Event()
+        self.works = True
+        self.notify = manager._notify
         manager.start = self.start
+        manager.async_wait_ended = self.ended_wait
         manager.is_streaming = lambda _: self.running
         original = manager.stop
 
@@ -265,8 +270,15 @@ class FakeManager:
         """Start the video."""
         self.starts += 1
         await self.gate.wait()
-        self.running = True
-        return True
+        self.running = self.works
+        self.notify()
+        return self.works
+
+    async def ended_wait(self, _: str) -> None:
+        """Wait until the test ends the video."""
+        await self.ended.wait()
+        self.ended.clear()
+        self.running = False
 
 
 @pytest.mark.usefixtures("mqtt")
@@ -290,6 +302,9 @@ async def test_live_view(hass: HomeAssistant, entry: ConfigEntry) -> None:
     with (
         patch.object(runtime, "_async_complete_records"),
         patch("custom_components.ecovacs.camera._LAST_VIEWER_GRACE_SECONDS", 0.05),
+        patch(
+            "custom_components.ecovacs.live_view_runtime._RETRY_DELAYS", (0.01, 0.01)
+        ),
     ):
         # Two viewers share one session, which ends after the last one
         camera._viewer_opened()
@@ -310,6 +325,35 @@ async def test_live_view(hass: HomeAssistant, entry: ConfigEntry) -> None:
         await asyncio.sleep(0.1)
         assert not fake.running
         assert value(hass, "camera", "live_view") == "idle"
+
+        # An interrupted video starts again while somebody watches
+        fake.starts = 0
+        camera._viewer_opened()
+        await asyncio.sleep(0.05)
+        fake.ended.set()
+        await asyncio.sleep(0.05)
+        assert fake.starts == 2
+        assert fake.running
+        camera._viewer_closed()
+        await asyncio.sleep(0.1)
+        assert fake.starts == 2
+        assert not fake.running
+
+        # One that never starts is given up until it is opened again
+        fake.works = False
+        fake.starts = 0
+        camera._viewer_opened()
+        await asyncio.sleep(0.1)
+        assert fake.starts == 3
+        assert not runtime.is_active("robot-id")
+        fake.works = True
+        camera._viewer_opened()
+        await asyncio.sleep(0.05)
+        assert fake.running
+        camera._viewer_closed()
+        camera._viewer_closed()
+        await asyncio.sleep(0.1)
+        assert not fake.running
 
         # Closed before the first picture
         fake.gate.clear()
@@ -367,6 +411,37 @@ async def test_keep_alive() -> None:
         session.stop_event.set()
         await asyncio.sleep(0.02)
         assert not manager._watch_tasks
+
+
+async def test_stalled_video() -> None:
+    """A video without new pictures counts as ended."""
+    session = SimpleNamespace(stop_event=asyncio.Event(), latest_jpeg_sequence=0)
+    manager = SimpleNamespace(sessions={"robot-id": session})
+    with patch.object(live_view, "STALL_SECONDS", 0.03):
+        wait = asyncio.create_task(
+            LiveViewManager.async_wait_ended(manager, "robot-id")
+        )
+        for _ in range(10):
+            await asyncio.sleep(0.01)
+            session.latest_jpeg_sequence += 1
+        assert not wait.done()
+        await asyncio.sleep(0.1)
+        assert wait.done()
+
+
+async def test_sleeping_viewer() -> None:
+    """A viewer that stops reading is dropped."""
+
+    async def never(_: bytes) -> None:
+        await asyncio.Event().wait()
+
+    response = AsyncMock()
+    response.write.side_effect = never
+    with (
+        patch("custom_components.ecovacs.camera._WRITE_TIMEOUT_SECONDS", 0.01),
+        pytest.raises(TimeoutError),
+    ):
+        await EcovacsLiveCamera._write_mjpeg_frame(response, b"jpeg")
 
 
 async def test_video_offer() -> None:

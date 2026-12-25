@@ -37,6 +37,8 @@ _IDLE_JPEG = base64.b64decode(
 _IDLE_KEEPALIVE_SECONDS = 10.0
 _IDLE_CHECK_SECONDS = 0.5
 _LIVE_CHECK_SECONDS = 0.05
+# A phone that went to sleep does not close its stream, it stops reading
+_WRITE_TIMEOUT_SECONDS = 15
 # Reloading a page closes the stream for a moment
 _LAST_VIEWER_GRACE_SECONDS = 10
 
@@ -76,15 +78,12 @@ class EcovacsLiveCamera(EcovacsLiveViewEntity, Camera):
 
     @callback
     def _viewer_opened(self) -> None:
-        """Start the live view when somebody opens the stream."""
+        """Run the live view while somebody has the stream open."""
         self._viewers += 1
         if self._cancel_stop is not None:
             self._cancel_stop()
             self._cancel_stop = None
-        if not self._live_view.is_active(self.did):
-            self.hass.async_create_background_task(
-                self._live_view.async_start(self.did), "ecovacs live view start"
-            )
+        self._live_view.start(self.did)
 
     @callback
     def _viewer_closed(self) -> None:
@@ -142,9 +141,10 @@ class EcovacsLiveCamera(EcovacsLiveViewEntity, Camera):
             b"Content-Type: image/jpeg\r\n"
             + f"Content-Length: {len(jpeg)}\r\n\r\n".encode()
         )
-        await response.write(header)
-        await response.write(jpeg)
-        await response.write(b"\r\n")
+        async with asyncio.timeout(_WRITE_TIMEOUT_SECONDS):
+            await response.write(header)
+            await response.write(jpeg)
+            await response.write(b"\r\n")
 
     @override
     async def handle_async_mjpeg_stream(
@@ -203,6 +203,9 @@ class EcovacsLiveCamera(EcovacsLiveViewEntity, Camera):
 
                 await asyncio.sleep(_IDLE_CHECK_SECONDS)
 
+        except TimeoutError:
+            if request.transport is not None:
+                request.transport.abort()
         except ConnectionResetError, BrokenPipeError, asyncio.CancelledError:
             pass
         except RuntimeError:

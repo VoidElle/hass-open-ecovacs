@@ -42,13 +42,11 @@ from homeassistant.util.ssl import get_default_no_verify_context
 
 from .const import (
     CONF_ACCOUNT_CREDENTIALS,
-    CONF_AUTO_STOP_MINUTES,
     CONF_LIVE_VIEW_PIN,
     CONF_OVERRIDE_MQTT_URL,
     CONF_OVERRIDE_REST_URL,
     CONF_VERIFICATION_CODE,
     CONF_VERIFY_MQTT_CERTIFICATE,
-    DEFAULT_AUTO_STOP_MINUTES,
     DOMAIN,
     InstanceMode,
 )
@@ -464,9 +462,7 @@ class EcovacsOptionsFlow(OptionsFlowWithReload):
     ) -> ConfigFlowResult:
         """Ask for the options."""
         if user_input is not None:
-            options: dict[str, Any] = {
-                CONF_AUTO_STOP_MINUTES: int(user_input[CONF_AUTO_STOP_MINUTES])
-            }
+            options: dict[str, Any] = {}
             # Without a PIN there is no live view
             if pin := user_input.get(CONF_LIVE_VIEW_PIN, "").strip():
                 options[CONF_LIVE_VIEW_PIN] = pin
@@ -482,17 +478,6 @@ class EcovacsOptionsFlow(OptionsFlowWithReload):
                         ): selector.TextSelector(
                             selector.TextSelectorConfig(
                                 type=selector.TextSelectorType.PASSWORD
-                            )
-                        ),
-                        probatio.Required(
-                            CONF_AUTO_STOP_MINUTES, default=DEFAULT_AUTO_STOP_MINUTES
-                        ): selector.NumberSelector(
-                            selector.NumberSelectorConfig(
-                                min=1,
-                                max=60,
-                                step=1,
-                                mode=selector.NumberSelectorMode.BOX,
-                                unit_of_measurement="min",
                             )
                         ),
                     }

@@ -381,11 +381,9 @@
         "step": {
             "init": {
                 "data": {
-                    "auto_stop_minutes": "Ferma automaticamente dopo",
                     "live_view_pin": "PIN del video"
                 },
                 "data_description": {
-                    "auto_stop_minutes": "Il video si ferma da solo dopo questo tempo.",
                     "live_view_pin": "Il PIN che l'app Ecovacs chiede prima di mostrare il video. Lascialo vuoto per disattivare il video."
                 },
                 "description": "Il video dal vivo è facoltativo e richiede il PIN del video impostato nell'app Ecovacs. La prima volta vengono installate le librerie necessarie: può richiedere qualche minuto.",

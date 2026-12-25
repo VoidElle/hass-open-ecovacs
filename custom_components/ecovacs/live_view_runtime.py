@@ -22,6 +22,9 @@ from .live_view_client import async_get_global_device_list
 
 _LOGGER = logging.getLogger(__name__)
 
+# Seconds before starting again
+_RETRY_DELAYS = (5, 30, 60, 300)
+
 # Fields of the device record the live view uses
 _ROBOT_FIELDS = ("did", "class", "resource", "name", "deviceName", "nick")
 
@@ -49,7 +52,6 @@ class LiveViewRuntime:
         country: str,
         robots: list[Mapping[str, Any]],
         pin: str,
-        auto_stop_minutes: int,
     ) -> None:
         """Initialize the live view."""
         self._authenticator = authenticator
@@ -57,7 +59,7 @@ class LiveViewRuntime:
         self._device_id = device_id
         self._session = aiohttp.ClientSession()
         self._records_complete = False
-        self._starts: dict[str, asyncio.Task[bool]] = {}
+        self._tasks: dict[str, asyncio.Task[None]] = {}
         self.robots = {robot["did"]: _robot_record(robot) for robot in robots}
         self.manager = LiveViewManager(
             hass,
@@ -67,7 +69,8 @@ class LiveViewRuntime:
             login_client_id=device_id,
             country=country.upper(),
             pin=pin,
-            auto_stop_minutes=auto_stop_minutes,
+            # It stops with its last viewer instead
+            auto_stop_minutes=0,
         )
 
     async def _async_complete_records(self) -> None:
@@ -94,46 +97,52 @@ class LiveViewRuntime:
         self._records_complete = True
 
     def is_active(self, did: str) -> bool:
-        """Return if the live view of a robot is starting or running."""
-        return did in self._starts or self.manager.is_streaming(did)
+        """Return if the live view of a robot is wanted."""
+        return did in self._tasks
 
-    async def async_start(self, did: str) -> bool:
-        """Start the live view of a robot, once for all who ask for it."""
-        if (task := self._starts.get(did)) is None:
-            if self.manager.is_streaming(did):
-                return True
-            task = asyncio.create_task(self._async_start(did))
-            self._starts[did] = task
-            self.manager._notify()  # noqa: SLF001
-        # Who gives up waiting does not stop it for the others
-        await asyncio.wait([task])
-        return not task.cancelled() and task.result()
+    def start(self, did: str) -> None:
+        """Keep the live view of a robot running until it is stopped."""
+        if did not in self._tasks:
+            self._tasks[did] = asyncio.create_task(self._async_run(did))
 
-    async def _async_start(self, did: str) -> bool:
-        """Start the live view of a robot."""
+    async def _async_run(self, did: str) -> None:
+        """Start the live view and start it again when it ends on its own."""
+        failures = 0
         try:
-            await self._async_complete_records()
-            return await self.manager.start(self.robots[did])
+            while True:
+                await self._async_complete_records()
+                if await self.manager.start(self.robots[did]):
+                    failures = 0
+                    await self.manager.async_wait_ended(did)
+                    _LOGGER.debug("The live view ended, starting it again")
+                    await asyncio.sleep(_RETRY_DELAYS[0])
+                    continue
+                if failures == len(_RETRY_DELAYS):
+                    # Such as a wrong PIN: do not send it forever
+                    _LOGGER.warning(
+                        "The live view does not start (%s). Open the video again"
+                        " to retry",
+                        self.manager.errors.get(did),
+                    )
+                    return
+                await asyncio.sleep(_RETRY_DELAYS[failures])
+                failures += 1
         finally:
-            del self._starts[did]
-            self.manager._notify()  # noqa: SLF001
+            if self._tasks.get(did) is asyncio.current_task():
+                del self._tasks[did]
 
     async def async_stop(self, did: str) -> None:
         """Stop the live view of a robot, also while it is starting."""
-        await self._async_cancel_start(did)
-        await self.manager.stop(self.robots[did])
-
-    async def _async_cancel_start(self, did: str) -> None:
-        """Stop starting the live view of a robot."""
-        if task := self._starts.get(did):
+        if task := self._tasks.pop(did, None):
             task.cancel()
             await asyncio.wait([task])
+        await self.manager.stop(self.robots[did])
 
     async def async_shutdown(self) -> None:
         """Stop everything."""
         try:
-            for did in list(self._starts):
-                await self._async_cancel_start(did)
+            for did in list(self._tasks):
+                await self.async_stop(did)
             await self.manager.stop_all()
         finally:
             await self._session.close()

@@ -512,11 +512,9 @@
         "step": {
             "init": {
                 "data": {
-                    "auto_stop_minutes": "Stop automatically after",
                     "live_view_pin": "Video PIN"
                 },
                 "data_description": {
-                    "auto_stop_minutes": "The live view stops by itself after this time.",
                     "live_view_pin": "The PIN the Ecovacs app asks for before it shows the video. Leave it empty to turn the live view off."
                 },
                 "description": "The live view is optional and needs the video PIN you set in the Ecovacs app. The first time, its libraries are installed, which can take a few minutes.",

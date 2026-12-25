@@ -45,12 +45,10 @@ from homeassistant.util.ssl import get_default_no_verify_context
 
 from .const import (
     CONF_ACCOUNT_CREDENTIALS,
-    CONF_AUTO_STOP_MINUTES,
     CONF_LIVE_VIEW_PIN,
     CONF_OVERRIDE_MQTT_URL,
     CONF_OVERRIDE_REST_URL,
     CONF_VERIFY_MQTT_CERTIFICATE,
-    DEFAULT_AUTO_STOP_MINUTES,
     DOMAIN,
     LIVE_VIEW_REQUIREMENTS,
 )
@@ -203,8 +201,7 @@ class EcovacsController:
 
         A failure is logged and leaves the robot without live view.
         """
-        options = self._entry.options
-        if not (pin := options.get(CONF_LIVE_VIEW_PIN)) or not self.extras:
+        if not (pin := self._entry.options.get(CONF_LIVE_VIEW_PIN)) or not self.extras:
             return
         try:
             await async_process_requirements(
@@ -229,9 +226,6 @@ class EcovacsController:
             country=self._country,
             robots=[device.device_info for device, _ in self.extras],
             pin=pin,
-            auto_stop_minutes=int(
-                options.get(CONF_AUTO_STOP_MINUTES, DEFAULT_AUTO_STOP_MINUTES)
-            ),
         )
 
     async def _async_store_account_credentials(

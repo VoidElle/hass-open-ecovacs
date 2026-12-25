@@ -22,8 +22,8 @@ entities, dashboards and automations stay as they are.
   descriptions in Italian.
 - **Live view** (optional): enter the video PIN of the Ecovacs app in the
   options of the integration. The needed libraries are only installed then.
-  It starts when the video is opened and stops when it is closed, or when the
-  time set in the options is up.
+  It runs while the video is open: it starts with the first viewer, connects
+  again when it is interrupted, and stops when the last viewer leaves.
 
 ## What is not verified yet
 

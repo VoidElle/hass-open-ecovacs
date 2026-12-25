@@ -57,6 +57,7 @@ SIGNING_PREFIX = "ecovacs2ea31cf06e6711eaa0aff7b9558a534e"
 REALM = "ecouser.net"
 # As in https://github.com/c4talyst/ecovacs-deebot-video-proxy
 KEEP_ALIVE_SECONDS = 35
+STALL_SECONDS = 20
 BOOTSTRAP_APP_HOST = "api-app.ww.ecouser.net"
 
 
@@ -1507,6 +1508,18 @@ class LiveViewManager:
         task = asyncio.create_task(_wait())
         self._watch_tasks.add(task)
         task.add_done_callback(self._watch_tasks.discard)
+
+    async def async_wait_ended(self, did: str) -> None:
+        """Wait until the session ended or no pictures arrive any more."""
+        sequence = -1
+        while (live := self.sessions.get(did)) and not live.stop_event.is_set():
+            try:
+                async with asyncio.timeout(STALL_SECONDS):
+                    await live.stop_event.wait()
+            except TimeoutError:
+                if live.latest_jpeg_sequence == sequence:
+                    return
+                sequence = live.latest_jpeg_sequence
 
     def _keep_alive(self, robot: dict[str, Any], live: EcovacsLiveViewSession) -> None:
         """Repeat the start ping: without it the robot turns its camera off."""
