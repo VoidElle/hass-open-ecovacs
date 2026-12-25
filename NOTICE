@@ -15,3 +15,9 @@ version 3 or later (see LICENSE). It contains code from these projects:
    https://github.com/Dogfight84/ha-ecovacs-mower (fix/login2-risk-verification)
    GNU General Public License v3.0
    Used in login2.py (copied unchanged).
+
+3. ha-ecovacs-t90s
+   https://github.com/basschoren/ha-ecovacs-t90s
+   Apache License 2.0 (see LICENSE-APACHE-2.0), Copyright 2026 The
+   ha-ecovacs-t90s contributors
+   Parts were adapted for commands.py.

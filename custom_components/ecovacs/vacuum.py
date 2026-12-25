@@ -29,6 +29,7 @@ from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import slugify
 
+from .commands import async_execute, free_clean_rooms, needs_free_clean
 from .const import DOMAIN
 from .controller import EcovacsConfigEntry
 from .entity import EcovacsEntity, EcovacsLegacyEntity
@@ -388,7 +389,14 @@ class EcovacsVacuum(
                     translation_placeholders={"command": command, "name": name},
                 )
 
-            if command == "spot_area":
+            if command == "spot_area" and needs_free_clean(self._device):
+                rooms = params["rooms"]
+                if isinstance(rooms, str):
+                    rooms = rooms.split(",")
+                elif not isinstance(rooms, (list, tuple)):
+                    rooms = [rooms]
+                await async_execute(self._device, free_clean_rooms(rooms))
+            elif command == "spot_area":
                 await self._device.execute_command(
                     self._capability.clean.action.area(
                         CleanMode.SPOT_AREA,
@@ -528,6 +536,10 @@ class EcovacsVacuum(
         if TYPE_CHECKING:
             # Supported feature is only added if clean.action.area is not None
             assert self._capability.clean.action.area is not None
+
+        if needs_free_clean(self._device):
+            await async_execute(self._device, free_clean_rooms(valid_room_ids))
+            return
 
         await self._device.execute_command(
             self._capability.clean.action.area(

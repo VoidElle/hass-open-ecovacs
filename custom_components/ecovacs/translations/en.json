@@ -404,6 +404,12 @@
         }
     },
     "exceptions": {
+        "command_no_answer": {
+            "message": "The robot did not answer the command {command}"
+        },
+        "command_rejected": {
+            "message": "The robot rejected the command {command}: {message} (code {code})"
+        },
         "device_verification_required": {
             "message": "Device verification required"
         },

@@ -1,13 +1,13 @@
 {
     "config": {
         "abort": {
-            "already_configured": "L'account \u00e8 gi\u00e0 configurato"
+            "already_configured": "L'account è già configurato"
         },
         "error": {
             "cannot_connect": "Impossibile connettersi",
             "invalid_auth": "Autenticazione non valida",
             "invalid_url": "URL non valido",
-            "invalid_verification_code": "Il codice di verifica non \u00e8 valido o \u00e8 scaduto.",
+            "invalid_verification_code": "Il codice di verifica non è valido o è scaduto.",
             "unknown": "Errore imprevisto"
         },
         "step": {
@@ -37,7 +37,7 @@
             },
             "user": {
                 "data": {
-                    "mode": "Modalit\u00e0"
+                    "mode": "Modalità"
                 }
             }
         }
@@ -239,7 +239,7 @@
         },
         "switch": {
             "advanced_mode": {
-                "name": "Modalit\u00e0 avanzata"
+                "name": "Modalità avanzata"
             },
             "border_spin": {
                 "name": "Rotazione del bordo"
@@ -270,6 +270,14 @@
                     }
                 }
             }
+        }
+    },
+    "exceptions": {
+        "command_no_answer": {
+            "message": "Il robot non ha risposto al comando {command}"
+        },
+        "command_rejected": {
+            "message": "Il robot ha rifiutato il comando {command}: {message} (codice {code})"
         }
     }
 }
