@@ -1,0 +1,11 @@
+Ecovacs (Open) - Home Assistant custom integration
+Copyright (c) 2026 VoidElle
+
+This project as a whole is licensed under the GNU General Public License,
+version 3 or later (see LICENSE). It contains code from these projects:
+
+1. Home Assistant core, "ecovacs" integration
+   https://github.com/home-assistant/core, tag 2026.12.3
+   Apache License 2.0 (see LICENSE-APACHE-2.0), The Home Assistant authors
+   Everything under custom_components/ecovacs is based on it. The unmodified
+   copy is the first commit of this repository; every later commit is a change.

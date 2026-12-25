@@ -1,13 +1,29 @@
 {
   "domain": "ecovacs",
   "name": "Ecovacs",
-  "categories": ["appliances_cleaning.cleaning", "garden_plants"],
-  "codeowners": ["@mib1185", "@edenhaus", "@Augar"],
+  "categories": [
+    "appliances_cleaning.cleaning",
+    "garden_plants"
+  ],
+  "codeowners": [
+    "@VoidElle"
+  ],
   "config_flow": true,
-  "connectivity": ["cloud"],
-  "documentation": "https://www.home-assistant.io/integrations/ecovacs",
+  "connectivity": [
+    "cloud"
+  ],
+  "documentation": "https://github.com/VoidElle/hass-open-ecovacs",
   "integration_type": "hub",
   "iot_class": "cloud_push",
-  "loggers": ["sleekxmppfs", "sucks", "deebot_client"],
-  "requirements": ["py-sucks==0.9.11", "deebot-client==18.9.0"]
+  "issue_tracker": "https://github.com/VoidElle/hass-open-ecovacs/issues",
+  "loggers": [
+    "sleekxmppfs",
+    "sucks",
+    "deebot_client"
+  ],
+  "requirements": [
+    "py-sucks==0.9.11",
+    "deebot-client==18.9.0"
+  ],
+  "version": "2026.12.3.1"
 }
