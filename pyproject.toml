@@ -1,0 +1,14 @@
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+
+[tool.ruff.lint]
+select = ["ASYNC", "B", "E9", "F", "I"]
+
+[tool.ruff.lint.isort]
+force-sort-within-sections = true
+known-first-party = ["homeassistant"]
+
+[tool.ruff.lint.per-file-ignores]
+# Kept close to the original
+"custom_components/ecovacs/live_view.py" = ["ASYNC", "B", "I"]

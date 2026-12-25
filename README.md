@@ -1,0 +1,56 @@
+# Ecovacs (Open)
+
+The official [Ecovacs integration](https://www.home-assistant.io/integrations/ecovacs)
+of Home Assistant 2026.12.3, plus what a DEEBOT T50 PRO OMNI Gen3 needs. It
+replaces the official integration: it has the same domain, so devices,
+entities, dashboards and automations stay as they are.
+
+## What it adds
+
+- **Login** the way the current Ecovacs app does it. The official integration
+  cannot get the verification code any more
+  ([core#194725](https://github.com/home-assistant/core/issues/194725)).
+- **Cleaning single rooms** with the T50 PRO OMNI Gen3 (class `npwtuz`), also
+  through the `vacuum.clean_area` action. A command the robot refuses is shown
+  as an error.
+- **Settings that only the app had**: cleaning speed, mop wash temperature,
+  drying duration, edge mopping, obstacle sensitivity, do not disturb, voice
+  assistant and automatic firmware update. Entities only appear for what the
+  robot answers.
+- **Buttons** to stop washing or drying the mop.
+- **Errors of the station**, such as a full dirty water tank, and error
+  descriptions in Italian.
+- **Live view** (optional): enter the video PIN of the Ecovacs app in the
+  options of the integration. The needed libraries are only installed then.
+
+## What is not verified yet
+
+The set commands of the new settings, the stop buttons and the live view come
+from other models. They are tested with a simulated robot only.
+
+## Installation
+
+Back up Home Assistant first. Add this repository as a custom repository of
+type *Integration* in HACS, or copy `custom_components/ecovacs` to
+the `custom_components` folder of your configuration. Restart Home Assistant.
+
+To go back to the official integration, delete the folder and restart.
+
+## Updating to a new Home Assistant version
+
+The branch `upstream` holds unmodified copies of the official integration.
+Import the new version there and merge it into `main`.
+
+## Tests
+
+    pip install homeassistant==2026.12.3 deebot-client==18.9.0 py-sucks==0.9.11 \
+        aiortc==1.16.0 websockets numpy PyTurboJPEG pytest pytest-asyncio
+    python -m pytest
+
+## Licence and credits
+
+GPL-3.0-or-later. Based on work of the Home Assistant authors (Apache-2.0),
+[ha-ecovacs-mower](https://github.com/nord-/ha-ecovacs-mower) (GPL-3.0),
+[ha-ecovacs-t90s](https://github.com/basschoren/ha-ecovacs-t90s) (Apache-2.0)
+and [ECOVACS Live View](https://github.com/imcdo17-cyber/home-assistant-ecovacs-live)
+(MIT). See [NOTICE](NOTICE). Not affiliated with Ecovacs.

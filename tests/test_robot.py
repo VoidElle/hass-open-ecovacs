@@ -1,0 +1,343 @@
+"""Tests of what this fork changes, with a simulated robot."""
+
+import json
+from pathlib import Path
+from unittest.mock import AsyncMock, patch
+
+from aiortc import RTCPeerConnection, RTCSessionDescription
+from av import VideoFrame
+import pytest
+
+from custom_components.ecovacs import live_view
+from custom_components.ecovacs.config_flow import EcovacsConfigFlow
+from custom_components.ecovacs.diagnostics import async_get_config_entry_diagnostics
+from homeassistant.config_entries import ConfigEntry, ConfigEntryState
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import entity_registry as er
+from homeassistant.requirements import RequirementsNotFound
+
+from .conftest import FakeRobot
+
+
+def entity(hass: HomeAssistant, platform: str, key: str) -> str:
+    """Return the entity ID of a key."""
+    entity_id = er.async_get(hass).async_get_entity_id(
+        platform, "ecovacs", f"robot-id_{key}"
+    )
+    assert entity_id, key
+    return entity_id
+
+
+def value(hass: HomeAssistant, platform: str, key: str) -> str:
+    """Return the state of a key."""
+    state = hass.states.get(entity(hass, platform, key))
+    assert state, key
+    return state.state
+
+
+@pytest.mark.usefixtures("mqtt")
+@pytest.mark.parametrize("rooms", [[5], [5, 6], "5,6"])
+async def test_rooms(hass: HomeAssistant, robot: FakeRobot, rooms: list | str) -> None:
+    """Rooms are cleaned with freeClean, not with spotArea."""
+    await hass.services.async_call(
+        "vacuum",
+        "send_command",
+        {
+            "entity_id": entity(hass, "vacuum", "vacuum"),
+            "command": "spot_area",
+            "params": {"rooms": rooms},
+        },
+        blocking=True,
+    )
+    expected = "1,5" if rooms == [5] else "1,5;1,6"
+    assert robot.sent[-1] == (
+        "clean_V2",
+        {"act": "start", "content": {"type": "freeClean", "value": expected}},
+    )
+
+
+@pytest.mark.usefixtures("mqtt")
+async def test_rejected_and_offline(hass: HomeAssistant, robot: FakeRobot) -> None:
+    """A refused command is an error in Home Assistant."""
+    call = (
+        "vacuum",
+        "send_command",
+        {
+            "entity_id": entity(hass, "vacuum", "vacuum"),
+            "command": "spot_area",
+            "params": {"rooms": [5]},
+        },
+    )
+    robot.rejected["clean_V2"] = (20011, "unknown type")
+    with pytest.raises(HomeAssistantError) as error:
+        await hass.services.async_call(*call, blocking=True)
+    assert error.value.translation_key == "command_rejected"
+    robot.online = False
+    with pytest.raises(HomeAssistantError) as error:
+        await hass.services.async_call(*call, blocking=True)
+    assert error.value.translation_key == "command_no_answer"
+
+
+@pytest.mark.usefixtures("mqtt")
+@pytest.mark.parametrize(
+    ("key", "current", "option", "sent"),
+    [
+        ("cleaning_speed", "standard", "deep", ("setCustomAreaMode", {"sweepMode": 1})),
+        (
+            "wash_temperature",
+            "warm",
+            "hot",
+            ("setWashInfo", {"mode": 2, "interval": 15}),
+        ),
+        (
+            "drying_duration",
+            "hours_3",
+            "hours_4",
+            ("setDryingDuration", {"duration": 240}),
+        ),
+        (
+            "mop_extension",
+            "standard",
+            "off",
+            ("setMopExpandState", {"enable": 0, "level": 1}),
+        ),
+        (
+            "mop_extension",
+            "standard",
+            "extreme",
+            ("setMopExpandState", {"enable": 1, "level": 0}),
+        ),
+        (
+            "obstacle_sensitivity",
+            "standard",
+            "high",
+            ("setTrueDetect", {"enable": 1, "level": 0}),
+        ),
+    ],
+)
+async def test_selects(
+    hass: HomeAssistant,
+    robot: FakeRobot,
+    key: str,
+    current: str,
+    option: str,
+    sent: tuple,
+) -> None:
+    """The settings are read and changed."""
+    assert value(hass, "select", key) == current
+    await hass.services.async_call(
+        "select",
+        "select_option",
+        {"entity_id": entity(hass, "select", key), "option": option},
+        blocking=True,
+    )
+    assert sent in robot.sent
+    assert value(hass, "select", key) == option
+
+
+@pytest.mark.usefixtures("mqtt")
+async def test_rejected_setting(hass: HomeAssistant, robot: FakeRobot) -> None:
+    """A refused setting keeps its value."""
+    robot.rejected["setCustomAreaMode"] = (20012, "no")
+    with pytest.raises(HomeAssistantError):
+        await hass.services.async_call(
+            "select",
+            "select_option",
+            {"entity_id": entity(hass, "select", "cleaning_speed"), "option": "deep"},
+            blocking=True,
+        )
+    assert value(hass, "select", "cleaning_speed") == "standard"
+
+
+@pytest.mark.usefixtures("mqtt")
+async def test_do_not_disturb(hass: HomeAssistant, robot: FakeRobot) -> None:
+    """The period has a switch and two times."""
+    assert value(hass, "switch", "do_not_disturb") == "off"
+    assert value(hass, "time", "do_not_disturb_start") == "22:00:00"
+    await hass.services.async_call(
+        "time",
+        "set_value",
+        {"entity_id": entity(hass, "time", "do_not_disturb_end"), "time": "07:30:00"},
+        blocking=True,
+    )
+    await hass.services.async_call(
+        "switch",
+        "turn_on",
+        {"entity_id": entity(hass, "switch", "do_not_disturb")},
+        blocking=True,
+    )
+    assert robot.settings["Block"] == {"enable": 1, "start": "22:0", "end": "7:30"}
+    assert value(hass, "switch", "do_not_disturb") == "on"
+    assert value(hass, "time", "do_not_disturb_end") == "07:30:00"
+
+
+@pytest.mark.usefixtures("mqtt")
+@pytest.mark.parametrize(("key", "kind"), [("wash_mop", 4), ("dry_mop", 2)])
+async def test_stop_station(
+    hass: HomeAssistant, robot: FakeRobot, key: str, kind: int
+) -> None:
+    """Washing and drying can be stopped."""
+    await hass.services.async_call(
+        "button",
+        "press",
+        {"entity_id": entity(hass, "button", f"station_stop_{key}")},
+        blocking=True,
+    )
+    assert robot.sent[-1] == ("stationAction", {"act": 4, "type": kind})
+
+
+async def test_messages_and_station_error(
+    hass: HomeAssistant, mqtt: AsyncMock, robot: FakeRobot
+) -> None:
+    """Changes made in the app and station errors arrive on their own."""
+    robot.push(mqtt, "onWashInfo", {"mode": 3})
+    robot.push(mqtt, "onSomethingNew", {"x": 1})
+    assert value(hass, "sensor", "station_error") == "0"
+    robot.push(
+        mqtt,
+        "onStationState",
+        {"content": {"error": [314, 318], "type": 0}, "state": 0},
+    )
+    await hass.async_block_till_done()
+    assert value(hass, "select", "wash_temperature") == "max"
+    state = hass.states.get(entity(hass, "sensor", "station_error"))
+    assert state.state == "318"
+    assert state.attributes["description"] == "Serbatoio acqua sporca pieno"
+
+
+@pytest.fixture
+def no_block(robot: FakeRobot) -> None:
+    """Return a robot without do not disturb."""
+    del robot.settings["Block"]
+
+
+@pytest.mark.usefixtures("no_block", "mqtt")
+async def test_unsupported_setting(hass: HomeAssistant) -> None:
+    """What the robot does not know gets no entity."""
+    assert value(hass, "select", "cleaning_speed") == "standard"
+    assert not er.async_get(hass).async_get_entity_id(
+        "switch", "ecovacs", "robot-id_do_not_disturb"
+    )
+
+
+@pytest.mark.usefixtures("mqtt")
+async def test_no_live_view_without_pin(
+    hass: HomeAssistant, entry: ConfigEntry
+) -> None:
+    """Without a PIN there is nothing of the live view."""
+    assert entry.runtime_data.live_view is None
+    assert not hass.states.async_all("camera")
+
+
+async def _set_pin(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    flow = await hass.config_entries.options.async_init(entry.entry_id)
+    assert flow["step_id"] == "init"
+    await hass.config_entries.options.async_configure(
+        flow["flow_id"], {"live_view_pin": "0000", "auto_stop_minutes": 5}
+    )
+    await hass.async_block_till_done()
+
+
+@pytest.mark.usefixtures("mqtt")
+async def test_live_view(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """The options add the live view and its switch starts and stops it."""
+    with patch("custom_components.ecovacs.controller.async_process_requirements"):
+        await _set_pin(hass, entry)
+    assert entry.state is ConfigEntryState.LOADED
+    runtime = entry.runtime_data.live_view
+    assert runtime and value(hass, "camera", "live_view") == "idle"
+    switch = {"entity_id": entity(hass, "switch", "live_view")}
+
+    async def start(did: str) -> bool:
+        runtime.manager.errors[did] = "wrong PIN"
+        return False
+
+    with (
+        patch.object(runtime, "async_start", start),
+        pytest.raises(HomeAssistantError) as error,
+    ):
+        await hass.services.async_call("switch", "turn_on", switch, blocking=True)
+    assert error.value.translation_placeholders == {"error": "wrong PIN"}
+    assert value(hass, "switch", "live_view") == "off"
+    with (
+        patch.object(runtime, "async_start", return_value=True) as start_ok,
+        patch.object(
+            runtime.manager, "is_streaming", side_effect=lambda _: start_ok.called
+        ),
+    ):
+        await hass.services.async_call("switch", "turn_on", switch, blocking=True)
+        assert value(hass, "switch", "live_view") == "on"
+        runtime.manager._notify()
+        assert value(hass, "camera", "live_view") == "streaming"
+    await hass.services.async_call("switch", "turn_off", switch, blocking=True)
+    assert value(hass, "switch", "live_view") == "off"
+
+    dump = json.dumps(
+        await async_get_config_entry_diagnostics(hass, entry), default=str
+    )
+    assert "0000" not in dump
+    assert "not-a-password" not in dump
+
+
+@pytest.mark.usefixtures("mqtt")
+async def test_live_view_libraries_missing(
+    hass: HomeAssistant, entry: ConfigEntry
+) -> None:
+    """The robot works without the libraries of the live view."""
+    with patch(
+        "custom_components.ecovacs.controller.async_process_requirements",
+        side_effect=RequirementsNotFound("ecovacs", ["aiortc"]),
+    ):
+        await _set_pin(hass, entry)
+    assert entry.state is ConfigEntryState.LOADED
+    assert entry.runtime_data.live_view is None
+    assert value(hass, "select", "cleaning_speed") == "standard"
+
+
+async def test_video_offer() -> None:
+    """The libraries accept the rewritten offer and turn frames into pictures."""
+    connection = RTCPeerConnection()
+    audio = connection.addTransceiver(live_view.SilentAudioTrack(), "sendrecv")
+    live_view._prefer_h264(connection.addTransceiver("video", "recvonly"))
+    offer = await connection.createOffer()
+    await connection.setLocalDescription(
+        RTCSessionDescription(live_view._rewrite_offer(offer.sdp), offer.type)
+    )
+    sdp, _ = live_view._trickle_offer(
+        connection.localDescription.sdp, int(audio.sender._ssrc), "cname"
+    )
+    await connection.close()
+    assert "H264/90000" in sdp
+    assert "a=ssrc:" in sdp
+    assert live_view._frame_to_jpeg(VideoFrame(64, 48)).startswith(b"\xff\xd8")
+
+
+def test_translations() -> None:
+    """Italian has no texts English lacks and all texts of the new entities."""
+    base = Path(__file__).parents[1] / "custom_components/ecovacs/translations"
+    english, italian = (
+        json.loads((base / f"{language}.json").read_text()) for language in ("en", "it")
+    )
+
+    def keys(value: dict, path: str = "") -> set[str]:
+        return {
+            key
+            for name, item in value.items()
+            for key in (
+                keys(item, f"{path}.{name}")
+                if isinstance(item, dict)
+                else {f"{path}.{name}"}
+            )
+        }
+
+    assert not {k for k in keys(italian) - keys(english) if k.startswith(".options")}
+    for platform, key in (
+        ("select", "cleaning_speed"),
+        ("switch", "live_view"),
+        ("time", "do_not_disturb_start"),
+        ("sensor", "station_error"),
+    ):
+        assert key in english["entity"][platform]
+        assert key in italian["entity"][platform]
+    assert EcovacsConfigFlow.async_get_options_flow
