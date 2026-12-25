@@ -5,6 +5,7 @@ from dataclasses import dataclass, field, fields, replace
 from typing import Any, Self, override
 
 from deebot_client.capabilities import CapabilityEvent, CapabilityLifeSpan, DeviceType
+from deebot_client.const import ERROR_CODES
 from deebot_client.device import Device
 from deebot_client.events import (
     BatteryEvent,
@@ -44,8 +45,12 @@ from .entity import (
     EcovacsCapabilityEntityDescription,
     EcovacsDescriptionEntity,
     EcovacsEntity,
+    EcovacsExtraEntity,
     EcovacsLegacyEntity,
+    async_add_extra_entities,
 )
+from .errors import describe_error
+from .extras import STATION_STATE, station_errors
 from .util import get_name_key, get_options, get_supported_entities
 
 
@@ -241,6 +246,13 @@ LEGACY_LIFESPAN_SENSORS = tuple(
 )
 
 
+STATION_ERROR_DESCRIPTION = SensorEntityDescription(
+    key="station_error",
+    translation_key="station_error",
+    entity_category=EntityCategory.DIAGNOSTIC,
+)
+
+
 async def async_setup_entry(
     hass: HomeAssistant,
     config_entry: EcovacsConfigEntry,
@@ -297,6 +309,13 @@ async def async_setup_entry(
 
     if legacy_entities:
         async_add_entities(legacy_entities)
+    async_add_extra_entities(
+        controller,
+        async_add_entities,
+        EcovacsStationErrorSensor,
+        STATION_STATE,
+        STATION_ERROR_DESCRIPTION,
+    )
 
 
 class EcovacsSensor(
@@ -381,11 +400,38 @@ class EcovacsErrorSensor(
 
         async def on_event(event: ErrorEvent) -> None:
             self._attr_native_value = event.code
-            self._attr_extra_state_attributes = {CONF_DESCRIPTION: event.description}
+            self._attr_extra_state_attributes = {
+                CONF_DESCRIPTION: describe_error(
+                    self.hass, event.code, event.description
+                )
+            }
 
             self.async_write_ha_state()
 
         self._subscribe(self._capability.event, on_event)
+
+
+class EcovacsStationErrorSensor(EcovacsExtraEntity, SensorEntity):
+    """Error of the station, which deebot-client does not report."""
+
+    _unrecorded_attributes = frozenset({CONF_DESCRIPTION})
+
+    @property
+    @override
+    def native_value(self) -> int:
+        """Return the first error code, 0 without errors."""
+        return next(iter(station_errors(self._data)), 0)
+
+    @property
+    @override
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Return the descriptions of all errors."""
+        return {
+            CONF_DESCRIPTION: ", ".join(
+                describe_error(self.hass, code, ERROR_CODES.get(code)) or str(code)
+                for code in station_errors(self._data) or [0]
+            )
+        }
 
 
 class EcovacsLegacyBatterySensor(EcovacsLegacyEntity, SensorEntity):

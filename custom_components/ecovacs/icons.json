@@ -236,6 +236,9 @@
       "network_ssid": {
         "default": "mdi:wifi"
       },
+      "station_error": {
+        "default": "mdi:alert-circle"
+      },
       "station_state": {
         "default": "mdi:home"
       },

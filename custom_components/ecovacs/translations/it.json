@@ -277,6 +277,14 @@
             "network_ssid": {
                 "name": "SSID Wi-Fi"
             },
+            "station_error": {
+                "name": "Errore base",
+                "state_attributes": {
+                    "description": {
+                        "name": "Descrizione"
+                    }
+                }
+            },
             "station_state": {
                 "state": {
                     "drying_mop": "Asciugatura del mocio",

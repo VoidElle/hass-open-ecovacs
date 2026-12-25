@@ -353,6 +353,14 @@
             "network_ssid": {
                 "name": "Wi-Fi SSID"
             },
+            "station_error": {
+                "name": "Station error",
+                "state_attributes": {
+                    "description": {
+                        "name": "Description"
+                    }
+                }
+            },
             "station_state": {
                 "name": "Station state",
                 "state": {
