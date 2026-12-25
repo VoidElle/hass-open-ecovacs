@@ -8,7 +8,7 @@ Taken over through ha-ecovacs-t90s (Apache License 2.0, see NOTICE), which
 made it use the shared login and pass the HTTP session as an argument.
 
 Changes here: a session that ends on its own (robot docked, connection lost)
-is cleaned up and reported, and aiohttp gets real timeout objects. The
+is cleaned up and reported, the robot is pinged while the video runs, and aiohttp gets real timeout objects. The
 protocol code is unchanged.
 """
 from __future__ import annotations
@@ -55,6 +55,8 @@ APP_CHANNEL = "google_play"
 VIDEO_API_VERSION = "2.1.0"
 SIGNING_PREFIX = "ecovacs2ea31cf06e6711eaa0aff7b9558a534e"
 REALM = "ecouser.net"
+# As in https://github.com/c4talyst/ecovacs-deebot-video-proxy
+KEEP_ALIVE_SECONDS = 35
 BOOTSTRAP_APP_HOST = "api-app.ww.ecouser.net"
 
 
@@ -1506,6 +1508,30 @@ class LiveViewManager:
         self._watch_tasks.add(task)
         task.add_done_callback(self._watch_tasks.discard)
 
+    def _keep_alive(self, robot: dict[str, Any], live: EcovacsLiveViewSession) -> None:
+        """Repeat the start ping: without it the robot turns its camera off."""
+
+        async def _ping() -> None:
+            while True:
+                try:
+                    async with asyncio.timeout(KEEP_ALIVE_SECONDS):
+                        await live.stop_event.wait()
+                    return
+                except TimeoutError:
+                    pass
+                try:
+                    await async_send_app_ping(
+                        self.http,
+                        credentials=await self.get_credentials(),
+                        robot=robot,
+                    )
+                except Exception:
+                    _LOGGER.debug("Live view keep alive failed", exc_info=True)
+
+        task = asyncio.create_task(_ping())
+        self._watch_tasks.add(task)
+        task.add_done_callback(self._watch_tasks.discard)
+
     def subscribe(self, callback: Any) -> Any:
         self._listeners.append(callback)
 
@@ -1577,6 +1603,7 @@ class LiveViewManager:
                 self.started_monotonic[did] = time.monotonic()
                 self._schedule_auto_stop(robot, live)
                 self._watch(robot, live)
+                self._keep_alive(robot, live)
             else:
                 # Failed/timeout sessions must not remain alive indefinitely.
                 if live.latest_jpeg is not None:

@@ -3,6 +3,7 @@
 import asyncio
 import json
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 from aiortc import RTCPeerConnection, RTCSessionDescription
@@ -340,6 +341,32 @@ async def test_live_view_libraries_missing(
     assert entry.state is ConfigEntryState.LOADED
     assert entry.runtime_data.live_view is None
     assert value(hass, "select", "cleaning_speed") == "standard"
+
+
+async def test_keep_alive() -> None:
+    """The robot is pinged while the video runs, also after a failed ping."""
+    session = SimpleNamespace(stop_event=asyncio.Event())
+    manager = LiveViewManager(
+        None,
+        aiohttp_session=None,
+        rest_config=None,
+        get_credentials=AsyncMock(),
+        login_client_id="",
+        country="IT",
+        pin="0000",
+    )
+    with (
+        patch.object(live_view, "KEEP_ALIVE_SECONDS", 0.01),
+        patch.object(
+            live_view, "async_send_app_ping", side_effect=[OSError] + [None] * 1000
+        ) as ping,
+    ):
+        manager._keep_alive({"did": "robot-id"}, session)
+        await asyncio.sleep(0.1)
+        assert ping.call_count > 2
+        session.stop_event.set()
+        await asyncio.sleep(0.02)
+        assert not manager._watch_tasks
 
 
 async def test_video_offer() -> None:
