@@ -339,9 +339,6 @@
             "do_not_disturb": {
                 "name": "Non disturbare"
             },
-            "live_view": {
-                "name": "Video dal vivo"
-            },
             "true_detect": {
                 "name": "Rilevamento effettivo"
             },
@@ -378,9 +375,6 @@
         },
         "command_rejected": {
             "message": "Il robot ha rifiutato il comando {command}: {message} (codice {code})"
-        },
-        "live_view_failed": {
-            "message": "Il video dal vivo non si è avviato: {error}"
         }
     },
     "options": {

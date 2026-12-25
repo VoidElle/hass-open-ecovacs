@@ -16,9 +16,11 @@ from deebot_client.device import Device
 
 from homeassistant.components.camera import Camera
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.event import async_call_later
 
+from .const import DOMAIN
 from .controller import EcovacsConfigEntry
 from .entity import EcovacsLiveViewEntity
 
@@ -48,6 +50,13 @@ async def async_setup_entry(
     controller = config_entry.runtime_data
     if (live_view := controller.live_view) is None:
         return
+    # Up to 2026.12.3.2 there was a switch too
+    registry = er.async_get(hass)
+    for device, _ in controller.extras:
+        if entity_id := registry.async_get_entity_id(
+            "switch", DOMAIN, f"{device.device_info['did']}_live_view"
+        ):
+            registry.async_remove(entity_id)
     async_add_entities(
         EcovacsLiveCamera(device, live_view) for device, _ in controller.extras
     )
@@ -63,7 +72,6 @@ class EcovacsLiveCamera(EcovacsLiveViewEntity, Camera):
         Camera.__init__(self)
         EcovacsLiveViewEntity.__init__(self, device, live_view, "live_view")
         self._viewers = 0
-        self._started_for_viewers = False
         self._cancel_stop: CALLBACK_TYPE | None = None
 
     @callback
@@ -74,21 +82,19 @@ class EcovacsLiveCamera(EcovacsLiveViewEntity, Camera):
             self._cancel_stop()
             self._cancel_stop = None
         if not self._live_view.is_active(self.did):
-            self._started_for_viewers = True
             self.hass.async_create_background_task(
                 self._live_view.async_start(self.did), "ecovacs live view start"
             )
 
     @callback
     def _viewer_closed(self) -> None:
-        """Stop it after the last one left, unless the switch started it."""
+        """Stop it after the last one left."""
         self._viewers -= 1
-        if self._viewers or not self._started_for_viewers:
+        if self._viewers:
             return
 
         async def stop(_: datetime) -> None:
             self._cancel_stop = None
-            self._started_for_viewers = False
             await self._live_view.async_stop(self.did)
 
         self._cancel_stop = async_call_later(

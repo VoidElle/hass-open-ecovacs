@@ -241,49 +241,6 @@ async def _set_pin(hass: HomeAssistant, entry: ConfigEntry) -> None:
     await hass.async_block_till_done()
 
 
-@pytest.mark.usefixtures("mqtt")
-async def test_live_view(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """The options add the live view and its switch starts and stops it."""
-    with patch("custom_components.ecovacs.controller.async_process_requirements"):
-        await _set_pin(hass, entry)
-    assert entry.state is ConfigEntryState.LOADED
-    runtime = entry.runtime_data.live_view
-    assert runtime and value(hass, "camera", "live_view") == "idle"
-    switch = {"entity_id": entity(hass, "switch", "live_view")}
-
-    async def start(robot: dict) -> bool:
-        runtime.manager.errors[robot["did"]] = "wrong PIN"
-        return False
-
-    with (
-        patch.object(runtime.manager, "start", start),
-        patch.object(runtime, "_async_complete_records"),
-        pytest.raises(HomeAssistantError) as error,
-    ):
-        await hass.services.async_call("switch", "turn_on", switch, blocking=True)
-    assert error.value.translation_placeholders == {"error": "wrong PIN"}
-    assert value(hass, "switch", "live_view") == "off"
-    with (
-        patch.object(runtime, "_async_complete_records"),
-        patch.object(runtime.manager, "start", return_value=True) as start_ok,
-        patch.object(
-            runtime.manager, "is_streaming", side_effect=lambda _: start_ok.called
-        ),
-    ):
-        await hass.services.async_call("switch", "turn_on", switch, blocking=True)
-        assert value(hass, "switch", "live_view") == "on"
-        runtime.manager._notify()
-        assert value(hass, "camera", "live_view") == "streaming"
-    await hass.services.async_call("switch", "turn_off", switch, blocking=True)
-    assert value(hass, "switch", "live_view") == "off"
-
-    dump = json.dumps(
-        await async_get_config_entry_diagnostics(hass, entry), default=str
-    )
-    assert "0000" not in dump
-    assert "not-a-password" not in dump
-
-
 class FakeManager:
     """Stands in for the video session."""
 
@@ -312,22 +269,22 @@ class FakeManager:
 
 
 @pytest.mark.usefixtures("mqtt")
-async def test_live_view_follows_viewers(
-    hass: HomeAssistant, entry: ConfigEntry
-) -> None:
+async def test_live_view(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Opening the video starts it, closing it stops it."""
+    registry = er.async_get(hass)
+    old_switch = registry.async_get_or_create(
+        "switch", "ecovacs", "robot-id_live_view", config_entry=entry
+    )
     with patch("custom_components.ecovacs.controller.async_process_requirements"):
         await _set_pin(hass, entry)
+    assert entry.state is ConfigEntryState.LOADED
+    assert not registry.async_get(old_switch.entity_id)
+    assert value(hass, "camera", "live_view") == "idle"
     runtime = entry.runtime_data.live_view
     fake = FakeManager(runtime.manager)
     camera = hass.data["entity_components"]["camera"].get_entity(
         entity(hass, "camera", "live_view")
     )
-    switch = {"entity_id": entity(hass, "switch", "live_view")}
-
-    async def settle() -> None:
-        for _ in range(5):
-            await asyncio.sleep(0.01)
 
     with (
         patch.object(runtime, "_async_complete_records"),
@@ -336,9 +293,9 @@ async def test_live_view_follows_viewers(
         # Two viewers share one session, which ends after the last one
         camera._viewer_opened()
         camera._viewer_opened()
-        await settle()
+        await asyncio.sleep(0.05)
         assert fake.starts == 1
-        assert value(hass, "switch", "live_view") == "on"
+        assert value(hass, "camera", "live_view") == "streaming"
         camera._viewer_closed()
         await asyncio.sleep(0.1)
         assert fake.running
@@ -351,36 +308,23 @@ async def test_live_view_follows_viewers(
         camera._viewer_closed()
         await asyncio.sleep(0.1)
         assert not fake.running
-        assert value(hass, "switch", "live_view") == "off"
-
-        # Started with the switch, it stays on without viewers
-        await hass.services.async_call("switch", "turn_on", switch, blocking=True)
-        camera._viewer_opened()
-        camera._viewer_closed()
-        await asyncio.sleep(0.1)
-        assert fake.running
-        assert fake.starts == 2
-        await hass.services.async_call("switch", "turn_off", switch, blocking=True)
-        assert not fake.running
+        assert value(hass, "camera", "live_view") == "idle"
 
         # Closed before the first picture
         fake.gate.clear()
         camera._viewer_opened()
-        await settle()
-        assert value(hass, "switch", "live_view") == "on"
+        await asyncio.sleep(0.05)
+        assert runtime.is_active("robot-id")
         camera._viewer_closed()
         await asyncio.sleep(0.1)
         assert not runtime.is_active("robot-id")
-        assert value(hass, "switch", "live_view") == "off"
+        assert not fake.running
 
-        # Switched off while starting is no error
-        turn_on = hass.async_create_task(
-            hass.services.async_call("switch", "turn_on", switch, blocking=True)
-        )
-        await settle()
-        await hass.services.async_call("switch", "turn_off", switch, blocking=True)
-        await turn_on
-        assert value(hass, "switch", "live_view") == "off"
+    dump = json.dumps(
+        await async_get_config_entry_diagnostics(hass, entry), default=str
+    )
+    assert "0000" not in dump
+    assert "not-a-password" not in dump
 
 
 @pytest.mark.usefixtures("mqtt")
@@ -437,7 +381,7 @@ def test_translations() -> None:
     assert not {k for k in keys(italian) - keys(english) if k.startswith(".options")}
     for platform, key in (
         ("select", "cleaning_speed"),
-        ("switch", "live_view"),
+        ("camera", "live_view"),
         ("time", "do_not_disturb_start"),
         ("sensor", "station_error"),
     ):

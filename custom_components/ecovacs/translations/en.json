@@ -440,9 +440,6 @@
             "do_not_disturb": {
                 "name": "Do not disturb"
             },
-            "live_view": {
-                "name": "Live view"
-            },
             "move_up_warning": {
                 "name": "Move up warning"
             },
@@ -494,9 +491,6 @@
         },
         "invalid_auth": {
             "message": "Invalid credentials"
-        },
-        "live_view_failed": {
-            "message": "The live view did not start: {error}"
         },
         "setup_error": {
             "message": "Error during setup"

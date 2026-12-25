@@ -123,7 +123,7 @@ class EcovacsDescriptionEntity[CapabilityEntityT](EcovacsEntity[CapabilityEntity
 class EcovacsLiveViewEntity(EcovacsEntity[None]):
     """Entity of the live view.
 
-    Also available while the robot is offline, to stop the live view.
+    Also available while the robot is offline, to show the last picture.
     """
 
     _always_available = True

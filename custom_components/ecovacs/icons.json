@@ -312,9 +312,6 @@
       "do_not_disturb": {
         "default": "mdi:minus-circle"
       },
-      "live_view": {
-        "default": "mdi:video"
-      },
       "move_up_warning": {
         "default": "mdi:arrow-up-bold-box-outline"
       },
