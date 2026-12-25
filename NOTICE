@@ -20,4 +20,36 @@ version 3 or later (see LICENSE). It contains code from these projects:
    https://github.com/basschoren/ha-ecovacs-t90s
    Apache License 2.0 (see LICENSE-APACHE-2.0), Copyright 2026 The
    ha-ecovacs-t90s contributors
-   Parts were adapted for commands.py and extras.py.
+   Parts were adapted for commands.py, extras.py and
+   live_view_runtime.py, and live_view.py, live_view_client.py and camera.py
+   were taken over from it.
+
+4. ECOVACS Live View
+   https://github.com/imcdo17-cyber/home-assistant-ecovacs-live, v0.8.4
+   MIT License
+   Used in live_view.py, live_view_client.py and camera.py.
+
+   MIT License
+
+   Copyright (c) 2026 ECOVACS Live View contributors
+
+   Permission is hereby granted, free of charge, to any person obtaining a copy
+   of this software and associated documentation files (the "Software"), to deal
+   in the Software without restriction, including without limitation the rights
+   to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+   copies of the Software, and to permit persons to whom the Software is
+   furnished to do so, subject to the following conditions:
+
+   The above copyright notice and this permission notice shall be included in all
+   copies or substantial portions of the Software.
+
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+   FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+   AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+   LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+   SOFTWARE.
+
+This project is not affiliated with, endorsed by or supported by ECOVACS, the
+Home Assistant project or the authors above.

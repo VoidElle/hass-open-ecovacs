@@ -21,7 +21,13 @@ from deebot_client.mqtt_client import MqttClient, create_mqtt_config
 from deebot_client.util import md5
 import probatio
 
-from homeassistant.config_entries import SOURCE_REAUTH, ConfigFlow, ConfigFlowResult
+from homeassistant.config_entries import (
+    SOURCE_REAUTH,
+    ConfigEntry,
+    ConfigFlow,
+    ConfigFlowResult,
+    OptionsFlowWithReload,
+)
 from homeassistant.const import (
     CONF_COUNTRY,
     CONF_DEVICE_ID,
@@ -36,10 +42,13 @@ from homeassistant.util.ssl import get_default_no_verify_context
 
 from .const import (
     CONF_ACCOUNT_CREDENTIALS,
+    CONF_AUTO_STOP_MINUTES,
+    CONF_LIVE_VIEW_PIN,
     CONF_OVERRIDE_MQTT_URL,
     CONF_OVERRIDE_REST_URL,
     CONF_VERIFICATION_CODE,
     CONF_VERIFY_MQTT_CERTIFICATE,
+    DEFAULT_AUTO_STOP_MINUTES,
     DOMAIN,
     InstanceMode,
 )
@@ -156,6 +165,13 @@ class EcovacsConfigFlow(ConfigFlow, domain=DOMAIN):
     _input: dict[str, Any]
     _authenticator: Authenticator | None = None
     _device_id: str
+
+    @staticmethod
+    @callback
+    @override
+    def async_get_options_flow(config_entry: ConfigEntry) -> EcovacsOptionsFlow:
+        """Return the options flow."""
+        return EcovacsOptionsFlow()
 
     async def _async_set_input(self, user_input: dict[str, Any]) -> Authenticator:
         """Set the input and create its authenticator."""
@@ -438,3 +454,49 @@ class EcovacsConfigFlow(ConfigFlow, domain=DOMAIN):
                 return self._finish_flow()
 
         return self._show_reauth_form(user_input, errors)
+
+
+class EcovacsOptionsFlow(OptionsFlowWithReload):
+    """Handle the options, which are those of the live view."""
+
+    async def async_step_init(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Ask for the options."""
+        if user_input is not None:
+            options: dict[str, Any] = {
+                CONF_AUTO_STOP_MINUTES: int(user_input[CONF_AUTO_STOP_MINUTES])
+            }
+            # Without a PIN there is no live view
+            if pin := user_input.get(CONF_LIVE_VIEW_PIN, "").strip():
+                options[CONF_LIVE_VIEW_PIN] = pin
+            return self.async_create_entry(data=options)
+
+        return self.async_show_form(
+            step_id="init",
+            data_schema=self.add_suggested_values_to_schema(
+                probatio.Schema(
+                    {
+                        probatio.Optional(
+                            probatio.Secret(CONF_LIVE_VIEW_PIN)
+                        ): selector.TextSelector(
+                            selector.TextSelectorConfig(
+                                type=selector.TextSelectorType.PASSWORD
+                            )
+                        ),
+                        probatio.Required(
+                            CONF_AUTO_STOP_MINUTES, default=DEFAULT_AUTO_STOP_MINUTES
+                        ): selector.NumberSelector(
+                            selector.NumberSelectorConfig(
+                                min=1,
+                                max=60,
+                                step=1,
+                                mode=selector.NumberSelectorMode.BOX,
+                                unit_of_measurement="min",
+                            )
+                        ),
+                    }
+                ),
+                self.config_entry.options,
+            ),
+        )

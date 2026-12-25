@@ -8,11 +8,19 @@ from deebot_client.events import LifeSpan
 DOMAIN = "ecovacs"
 
 CONF_ACCOUNT_CREDENTIALS = "account_credentials"
+CONF_AUTO_STOP_MINUTES = "auto_stop_minutes"
 CONF_CONTINENT = "continent"
+CONF_LIVE_VIEW_PIN = "live_view_pin"
 CONF_OVERRIDE_REST_URL = "override_rest_url"
 CONF_OVERRIDE_MQTT_URL = "override_mqtt_url"
 CONF_VERIFICATION_CODE = "verification_code"
 CONF_VERIFY_MQTT_CERTIFICATE = "verify_mqtt_certificate"
+
+DEFAULT_AUTO_STOP_MINUTES = 5
+
+# Only installed when the live view is used, so that a failed installation
+# cannot keep the robot from working
+LIVE_VIEW_REQUIREMENTS = ["aiortc==1.16.0", "websockets>=15.0.1"]
 
 SUPPORTED_LIFESPANS = (
     LifeSpan.AIR_FRESHENER,

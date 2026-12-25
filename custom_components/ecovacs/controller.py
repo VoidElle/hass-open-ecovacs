@@ -4,8 +4,10 @@ import asyncio
 from collections.abc import Callable
 from dataclasses import asdict
 from functools import partial
+import importlib
 import logging
 import ssl
+from typing import TYPE_CHECKING
 
 from deebot_client.api_client import ApiClient
 from deebot_client.authentication import Authenticator, create_rest_config
@@ -33,18 +35,30 @@ from homeassistant.const import (
 )
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
-from homeassistant.helpers import aiohttp_client, device_registry as dr
+from homeassistant.helpers import aiohttp_client
+from homeassistant.helpers import device_registry as dr
+from homeassistant.requirements import (
+    RequirementsNotFound,
+    async_process_requirements,
+)
 from homeassistant.util.ssl import get_default_no_verify_context
 
 from .const import (
     CONF_ACCOUNT_CREDENTIALS,
+    CONF_AUTO_STOP_MINUTES,
+    CONF_LIVE_VIEW_PIN,
     CONF_OVERRIDE_MQTT_URL,
     CONF_OVERRIDE_REST_URL,
     CONF_VERIFY_MQTT_CERTIFICATE,
+    DEFAULT_AUTO_STOP_MINUTES,
     DOMAIN,
+    LIVE_VIEW_REQUIREMENTS,
 )
 from .extras import DeviceExtras
 from .login2 import install_login2
+
+if TYPE_CHECKING:
+    from .live_view_runtime import LiveViewRuntime
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -66,13 +80,15 @@ class EcovacsController:
         self._country = config[CONF_COUNTRY]
         self._continent = get_continent(self._country)
 
+        self.live_view: LiveViewRuntime | None = None
+        self._rest_config = create_rest_config(
+            aiohttp_client.async_get_clientsession(self._hass),
+            device_id=self._device_id,
+            alpha_2_country=self._country,
+            override_rest_url=rest_url,
+        )
         self._authenticator = Authenticator(
-            create_rest_config(
-                aiohttp_client.async_get_clientsession(self._hass),
-                device_id=self._device_id,
-                alpha_2_country=self._country,
-                override_rest_url=rest_url,
-            ),
+            self._rest_config,
             config[CONF_USERNAME],
             md5(config[CONF_PASSWORD]),
             # Renewing with the stored account credentials avoids the password
@@ -182,6 +198,42 @@ class EcovacsController:
 
         _LOGGER.debug("Controller initialize complete")
 
+    async def async_setup_live_view(self) -> None:
+        """Set up the live view, if a PIN is configured.
+
+        A failure is logged and leaves the robot without live view.
+        """
+        options = self._entry.options
+        if not (pin := options.get(CONF_LIVE_VIEW_PIN)) or not self.extras:
+            return
+        try:
+            await async_process_requirements(
+                self._hass,
+                f"{DOMAIN} live view",
+                LIVE_VIEW_REQUIREMENTS,
+                is_built_in=False,
+            )
+            module = await self._hass.async_add_import_executor_job(
+                importlib.import_module, f"{__package__}.live_view_runtime"
+            )
+        except RequirementsNotFound, ImportError:
+            _LOGGER.exception(
+                "The live view is not available, its libraries cannot be installed"
+            )
+            return
+        self.live_view = module.LiveViewRuntime(
+            self._hass,
+            authenticator=self._authenticator,
+            rest_config=self._rest_config,
+            device_id=self._device_id,
+            country=self._country,
+            robots=[device.device_info for device, _ in self.extras],
+            pin=pin,
+            auto_stop_minutes=int(
+                options.get(CONF_AUTO_STOP_MINUTES, DEFAULT_AUTO_STOP_MINUTES)
+            ),
+        )
+
     async def _async_store_account_credentials(
         self, account: AccountCredentials
     ) -> None:
@@ -221,6 +273,11 @@ class EcovacsController:
 
     async def teardown(self) -> None:
         """Disconnect controller."""
+        if self.live_view is not None:
+            try:
+                await self.live_view.async_shutdown()
+            except Exception:
+                _LOGGER.exception("Could not stop the live view")
         self._unsubscribe_account_credentials()
         for unsubscribe in self._unsubscribe_device_events:
             unsubscribe()

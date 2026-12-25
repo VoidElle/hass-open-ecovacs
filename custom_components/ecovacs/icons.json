@@ -100,6 +100,11 @@
         "default": "mdi:water-off"
       }
     },
+    "camera": {
+      "live_view": {
+        "default": "mdi:robot-vacuum"
+      }
+    },
     "event": {
       "last_job": {
         "default": "mdi:history"
@@ -306,6 +311,9 @@
       },
       "do_not_disturb": {
         "default": "mdi:minus-circle"
+      },
+      "live_view": {
+        "default": "mdi:video"
       },
       "move_up_warning": {
         "default": "mdi:arrow-up-bold-box-outline"

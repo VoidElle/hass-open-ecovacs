@@ -147,6 +147,11 @@
                 "name": "Stop washing mop"
             }
         },
+        "camera": {
+            "live_view": {
+                "name": "Live view"
+            }
+        },
         "event": {
             "last_job": {
                 "name": "Last job",
@@ -435,6 +440,9 @@
             "do_not_disturb": {
                 "name": "Do not disturb"
             },
+            "live_view": {
+                "name": "Live view"
+            },
             "move_up_warning": {
                 "name": "Move up warning"
             },
@@ -487,6 +495,9 @@
         "invalid_auth": {
             "message": "Invalid credentials"
         },
+        "live_view_failed": {
+            "message": "The live view did not start: {error}"
+        },
         "setup_error": {
             "message": "Error during setup"
         },
@@ -501,6 +512,22 @@
         },
         "vacuum_send_command_params_required": {
             "message": "Params are required for the command: {command}"
+        }
+    },
+    "options": {
+        "step": {
+            "init": {
+                "data": {
+                    "auto_stop_minutes": "Stop automatically after",
+                    "live_view_pin": "Video PIN"
+                },
+                "data_description": {
+                    "auto_stop_minutes": "The live view stops by itself after this time.",
+                    "live_view_pin": "The PIN the Ecovacs app asks for before it shows the video. Leave it empty to turn the live view off."
+                },
+                "description": "The live view is optional and needs the video PIN you set in the Ecovacs app. The first time, its libraries are installed, which can take a few minutes.",
+                "title": "Live view"
+            }
         }
     },
     "selector": {

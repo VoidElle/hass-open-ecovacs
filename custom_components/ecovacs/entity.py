@@ -21,6 +21,7 @@ from .extras import DeviceExtras, Setting
 
 if TYPE_CHECKING:
     from .controller import EcovacsController
+    from .live_view_runtime import LiveViewRuntime
 
 
 class EcovacsEntity[CapabilityEntityT](Entity):
@@ -119,6 +120,30 @@ class EcovacsDescriptionEntity[CapabilityEntityT](EcovacsEntity[CapabilityEntity
         super().__init__(device, capability, **kwargs)
 
 
+class EcovacsLiveViewEntity(EcovacsEntity[None]):
+    """Entity of the live view.
+
+    Also available while the robot is offline, to stop the live view.
+    """
+
+    _always_available = True
+
+    def __init__(self, device: Device, live_view: LiveViewRuntime, key: str) -> None:
+        """Initialize entity."""
+        self.entity_description = EntityDescription(key=key, translation_key=key)
+        super().__init__(device, None)
+        self._live_view = live_view
+        self.did: str = device.device_info["did"]
+
+    @override
+    async def async_added_to_hass(self) -> None:
+        """Follow the live view."""
+        await super().async_added_to_hass()
+        self.async_on_remove(
+            self._live_view.manager.subscribe(self.async_write_ha_state)
+        )
+
+
 class EcovacsExtraEntity(EcovacsEntity[None]):
     """Entity of a setting deebot-client does not know."""
 
@@ -165,9 +190,7 @@ class EcovacsExtraEntity(EcovacsEntity[None]):
 def async_add_extra_entities(
     controller: EcovacsController,
     async_add_entities: AddConfigEntryEntitiesCallback,
-    entity_class: Callable[
-        [Device, DeviceExtras, Setting, Any], EcovacsExtraEntity
-    ],
+    entity_class: Callable[[Device, DeviceExtras, Setting, Any], EcovacsExtraEntity],
     setting: Setting,
     entity_description: EntityDescription,
 ) -> None:

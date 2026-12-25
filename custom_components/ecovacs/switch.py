@@ -12,14 +12,17 @@ from deebot_client.events.auto_empty import AutoEmptyEvent
 from homeassistant.components.switch import SwitchEntity, SwitchEntityDescription
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
+from .const import DOMAIN
 from .controller import EcovacsConfigEntry
 from .entity import (
     EcovacsCapabilityEntityDescription,
     EcovacsDescriptionEntity,
     EcovacsEntity,
     EcovacsExtraEntity,
+    EcovacsLiveViewEntity,
     async_add_extra_entities,
 )
 from .extras import DO_NOT_DISTURB
@@ -166,10 +169,17 @@ async def async_setup_entry(
         DO_NOT_DISTURB,
         DO_NOT_DISTURB_DESCRIPTION,
     )
+    if live_view := controller.live_view:
+        async_add_entities(
+            EcovacsLiveViewSwitch(device, live_view, "live_view")
+            for device, _ in controller.extras
+        )
 
 
 class EcovacsSwitchEntity(
-    EcovacsDescriptionEntity[CapabilitySet[EnableEvent | AutoEmptyEvent | OtaEvent, ...]],
+    EcovacsDescriptionEntity[
+        CapabilitySet[EnableEvent | AutoEmptyEvent | OtaEvent, ...]
+    ],
     SwitchEntity,
 ):
     """Ecovacs switch entity."""
@@ -232,3 +242,42 @@ class EcovacsDoNotDisturbSwitch(EcovacsExtraEntity, SwitchEntity):
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Turn the entity off."""
         await self._async_enable(0)
+
+
+class EcovacsLiveViewSwitch(EcovacsLiveViewEntity, SwitchEntity):
+    """Switch for the live view."""
+
+    _starting = False
+
+    @property
+    @override
+    def is_on(self) -> bool:
+        """Return if the live view is starting or running."""
+        return self._starting or self._live_view.manager.is_streaming(self.did)
+
+    @override
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        """Start the live view."""
+        if self.is_on:
+            return
+        self._starting = True
+        self.async_write_ha_state()
+        try:
+            started = await self._live_view.async_start(self.did)
+        finally:
+            self._starting = False
+            self.async_write_ha_state()
+        if not started:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="live_view_failed",
+                translation_placeholders={
+                    "error": self._live_view.manager.errors.get(self.did)
+                    or self._live_view.manager.status.get(self.did, "")
+                },
+            )
+
+    @override
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        """Stop the live view."""
+        await self._live_view.async_stop(self.did)

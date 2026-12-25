@@ -15,6 +15,7 @@ from .util import get_client_device_id
 PLATFORMS = [
     Platform.BINARY_SENSOR,
     Platform.BUTTON,
+    Platform.CAMERA,
     Platform.EVENT,
     Platform.IMAGE,
     Platform.LAWN_MOWER,
@@ -42,6 +43,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: EcovacsConfigEntry) -> N
     entry.async_on_unload(controller.teardown)
 
     await controller.initialize()
+    await controller.async_setup_live_view()
 
     entry.runtime_data = controller
 

@@ -8,6 +8,7 @@ from homeassistant.core import HomeAssistant
 
 from .const import (
     CONF_ACCOUNT_CREDENTIALS,
+    CONF_LIVE_VIEW_PIN,
     CONF_OVERRIDE_MQTT_URL,
     CONF_OVERRIDE_REST_URL,
 )
@@ -15,6 +16,7 @@ from .controller import EcovacsConfigEntry
 
 REDACT_CONFIG = {
     CONF_ACCOUNT_CREDENTIALS,
+    CONF_LIVE_VIEW_PIN,
     CONF_USERNAME,
     CONF_PASSWORD,
     "title",
@@ -43,5 +45,8 @@ async def async_get_config_entry_diagnostics(
     ]
 
     diag["extras"] = [extras.diagnostics() for _, extras in controller.extras]
+
+    if controller.live_view is not None:
+        diag["live_view"] = controller.live_view.diagnostics()
 
     return diag
