@@ -1,0 +1,91 @@
+---
+name: robot
+description: Expert agent for robot commands, settings and entities of the Ecovacs (Open) integration. Use when working on room cleaning, new settings, scenarios, zones, station errors, translations, or anything in commands.py, extras.py, errors.py, vacuum.py, entity.py, select.py, switch.py, time.py, button.py, sensor.py or the deebot-client library.
+---
+
+# Robot commands, settings and entities
+
+The integration lives in `custom_components/ecovacs/` and is the official Home Assistant one plus changes. Models, events and the cloud connection come from `deebot-client` (pinned in `manifest.json`), not from this repo. Read [HANDOFF.md](../HANDOFF.md) first for the current state.
+
+Protocol: JSON commands over the Ecovacs cloud (HTTPS), pushed messages over MQTT. Reference robot: DEEBOT T50 PRO OMNI Gen3, class `npwtuz`, firmware 1.20.0; its profile is `deebot_client/hardware/npwtuz.py`.
+
+---
+
+## Where a change goes
+
+1. **`deebot-client` has a capability for it**: add an entity description to the official platform file (see `voice_assistant` and `auto_update` in `switch.py`).
+2. **It has none**: add a `Setting` in `extras.py` and an entity based on `EcovacsExtraEntity`.
+3. **It has one that is wrong for this robot**: build the command in `commands.py` and branch on the class (see `needs_free_clean`).
+
+Keep the diff to the official files small: everything there has to be merged again with every Home Assistant release.
+
+## Module map
+
+| File | Role | Origin |
+|------|------|--------|
+| `commands.py` | `RawCommand` (any name, keeps the answer), `async_execute` (raises on refusal), `free_clean_rooms`, `stop_station_action` | new |
+| `extras.py` | `Setting`, `SETTINGS`, `DeviceExtras`: probe, cache and change the settings `deebot-client` lacks; `station_errors` | new |
+| `errors.py` | `describe_error`: Italian texts for error codes, English from `deebot-client` otherwise | new |
+| `time.py` | Do not disturb start and end | new |
+| `entity.py` | Official bases plus `EcovacsExtraEntity`, `EcovacsLiveViewEntity`, `async_add_extra_entities` | changed |
+| `controller.py` | Login, devices, creates one `DeviceExtras` per vacuum **before** `device.initialize` | changed |
+| `vacuum.py`, `select.py`, `switch.py`, `button.py`, `sensor.py` | Official entities plus ours | changed |
+
+---
+
+## Commands
+
+Send with `RawCommand` through `async_execute(device, command)`. It raises a translated `HomeAssistantError`: `command_rejected` when the robot answered with a code, `command_no_answer` when it did not. Never use a bare `device.execute_command` for something the user asked for: `deebot-client` only logs a refusal.
+
+| Purpose | Command | State on `npwtuz` |
+|---------|---------|-------------------|
+| Clean rooms 5 then 6 | `clean_V2 {"act":"start","content":{"type":"freeClean","value":"1,5;1,6"}}` | Built and tested here; a run started from Home Assistant is not confirmed |
+| Clean rooms the official way | `clean_V2` with type `spotArea` | **Refused**: `20011 unknown type` |
+| Stop washing / drying the mop | `stationAction {"act":4,"type":4}` / `{"act":4,"type":2}` | Not verified |
+| Clean a rectangle | `freeClean` with value `3,null,<x1>,<y1>,<x2>,<y2>`, can be joined with rooms by `;` | From a T90S, not implemented |
+| Start a scenario | `clean_V2 {"act":"start","content":{"type":"qcClean","value":"<id>"}}`, list with `getQuickCommand {"type":"1,2"}` | From a T90S, not implemented. The list is `[{"mid": …, "array": […]}]`; **the fields of a saved scenario are not known**, so read them from a robot that has one first |
+| Drive | `move {"act":"forward"\|"backward"\|"SpinLeft"\|"SpinRight"\|"stop"}` | Answers `ok`. **Even `stop` made the docked robot leave its station** |
+
+`freeClean` has no number of passes. The robot probably uses its own clean count setting (not verified).
+
+Codes: `0` ok, `20003` command not supported, `20011` unknown type, `20012` value out of range (meaning from `deebot-client`).
+
+## Settings (`extras.py`)
+
+| Constant | Get / set | Values |
+|----------|-----------|--------|
+| `CLEANING_SPEED` | `get/setCustomAreaMode` | `sweepMode` 0 standard, 1 deep, 2 quick |
+| `WASH_INFO` | `get/setWashInfo` | `mode` 0 cold, 1 warm, 2 hot, 3 maximum; always send `interval` back |
+| `DRYING_DURATION` | `get/setDryingDuration` | `duration` 120, 180, 240 minutes |
+| `MOP_EXTENSION` | `get/setMopExpandState` | `enable`, `level` 1 standard, 0 extreme |
+| `OBSTACLE_SENSITIVITY` | `get/setTrueDetect` | `level` 1 standard, 0 high; keep `enable` |
+| `DO_NOT_DISTURB` | `get/setBlock` | `enable`, `start`, `end` as `22:0` |
+| `STATION_STATE` | `getStationState` | `content.error` list, read only |
+
+All get commands are answered by the T50. No set command has been confirmed on it yet.
+
+How it works:
+- `async_start` probes every setting in a background task and retries what got no answer. An entity is only added once the robot answered, through `async_when_supported`.
+- `DeviceExtras` wraps `device._handle_message` to see pushed messages (`onWashInfo` for `getWashInfo`). This is private API of `deebot-client`: check it with every update of the library.
+- Pushes can hold only the changed fields, so `_update` merges.
+- `async_set` sends, then reads the value back. The entity shows what the robot reports.
+- Station code `314` (optional module not installed) is always reported and is ignored.
+
+### Adding a setting
+1. `Setting(get, required fields, set)` in `extras.py` and in `SETTINGS`
+2. For a choice: an `EcovacsExtraSelectEntityDescription` in `select.py` (`values` maps each option to the fields, `keep` lists the fields to send back unchanged)
+3. Icon in `icons.json`, texts in `translations/en.json` and `translations/it.json`
+4. The answer in `FakeRobot.settings` (`tests/conftest.py`) and a case in `test_selects`
+
+## Entities
+
+- `unique_id` is `<did>_<key>`. Never change an existing key: it would break dashboards and automations.
+- Names always come from translations.
+- Translation files: 4 spaces, sorted keys, no newline at the end, as in the official build. Other languages fall back to English.
+
+## Rules
+
+- **Never send a command that can move the robot, start the station or change a setting on a real robot without a clear yes from the owner for that command.** No command is harmless by its name, see `move`.
+- Reading (`get…`) is fine.
+- State what comes from another model as not verified, here and in `README.md`, until it ran on a real robot.
+- Take over code only with its credit in `NOTICE`.

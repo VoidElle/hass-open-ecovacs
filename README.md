@@ -45,9 +45,13 @@ Import the new version there and merge it into `main`.
 
 ## Tests
 
-    pip install homeassistant==2026.12.3 deebot-client==18.9.0 py-sucks==0.9.11 \
-        aiortc==1.16.0 websockets numpy PyTurboJPEG pytest pytest-asyncio
+    pip install -r requirements_test.txt
     python -m pytest
+
+## Development
+
+[HANDOFF.md](HANDOFF.md) has the current state and the open points. The folder
+`agents` holds instructions for coding agents.
 
 ## Licence and credits
 

@@ -1,0 +1,86 @@
+# Handoff
+
+State of the project for whoever continues it, a person or a coding agent. Read it before you start and update it in the same commit as your change.
+
+Last update: 2026-12-27, version `2026.12.3.5`.
+
+## In short
+
+`custom_components/ecovacs` is the official Ecovacs integration of Home Assistant 2026.12.3 plus: the current login, room cleaning on the T50 PRO OMNI Gen3 (`npwtuz`), settings only the app had, station errors, Italian error texts and a live view. It keeps the domain `ecovacs`, so it replaces the official one without touching devices and entities.
+
+## Who does what
+
+| Agent | For |
+|-------|-----|
+| [`robot`](agents/robot.md) | Commands, settings, entities, translations |
+| [`live-view`](agents/live-view.md) | Camera, video session, audio, driving |
+| [`upstream`](agents/upstream.md) | New Home Assistant versions, login, releases |
+
+Work that touches several areas: start with the agent of the main one and read the rules of the others.
+
+## State
+
+| What | Simulated robot | Real T50 |
+|------|-----------------|----------|
+| Login and all official entities | – | Works |
+| Reading the extra settings, station state | Tested | Works |
+| Live view: start, picture, stop | Tested | Works |
+| Live view: longer than 15 minutes, reconnect, version `.5` | Tested | **Not verified** |
+| Rooms from Home Assistant (`freeClean`) | Tested | **Not verified** |
+| Changing the extra settings | Tested | **Not verified** |
+| Stop washing / drying | Tested | **Not verified** |
+
+Move a line to "Works" only after the owner saw it.
+
+## Open points
+
+In the order that makes most sense:
+
+1. **Verify on the robot** what the table above lists. Start with one room and with the cleaning speed (compare with the app).
+2. **Scenarios** of the app. First read `getQuickCommand` from a robot with a saved scenario: the fields of an entry are not known. Then a select and a start button.
+3. **Zone cleaning**: an action with rectangles, `freeClean` type 3. The coordinates have to be checked against the map first.
+4. **Map of the last cleaning** as an image: `deebot-client` has it in `CleanLogEvent` (`image_url`).
+5. Optional: read the key of the Ecovacs app in `login2.py` from `deebot_client.authentication` instead of holding a copy. It is public, not a leak.
+6. Optional: robot position as sensors, furniture and carpets on the map, a local fallback through Matter.
+7. Commands not known yet, although the robot reports the settings: pets, carpets first, stain detection, off-peak charging.
+
+**On hold, the owner decides when:**
+- Driving the robot
+- Two-way audio
+
+Not planned: schedules (Home Assistant automations do it), editing the map and no-go zones (set once in the app).
+
+## Decisions that stand
+
+- Start from the official code and add only what is wanted, one commit per change. No merge with other forks.
+- The live view runs exactly while somebody watches: no switch, no button before the video, no time limit.
+- Entities appear only for what the robot answers.
+- Errors of the robot reach the user, they are not only logged.
+- Changing a `unique_id` is not allowed.
+
+## Never without a clear yes from the owner
+
+- Sending a command that moves the robot, starts the station or changes a setting on the real robot. `move` with `stop` looked harmless and made the docked robot leave its station.
+- Opening the live view: it is a camera in a home.
+- Restarting Home Assistant.
+
+Never at all: typing, asking for or logging passwords, verification codes or the video PIN. The options of the config entry hold the PIN in plain text, so do not dump them.
+
+## Working on it
+
+```bash
+python3.14 -m venv .venv && . .venv/bin/activate
+pip install -r requirements_test.txt
+ruff check . && ruff format --check . && python -m pytest
+```
+
+The tests start a real Home Assistant core with a simulated robot (`tests/conftest.py`) and contact nobody. `pytest-homeassistant-custom-component` is not used, it had no release for this version.
+
+## Before you hand over
+
+- [ ] Checks above pass
+- [ ] `version` in `manifest.json` raised, if the integration changed
+- [ ] `README.md`, this file and the agent of the area updated
+- [ ] New sources credited in `NOTICE`
+- [ ] No personal data in the diff (the repo is public)
+- [ ] The owner knows what to install and what to try
