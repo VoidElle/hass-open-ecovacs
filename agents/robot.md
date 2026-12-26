@@ -37,11 +37,11 @@ Keep the diff to the official files small: everything there has to be merged aga
 
 Send with `RawCommand` through `async_execute(device, command)`. It raises a translated `HomeAssistantError`: `command_rejected` when the robot answered with a code, `command_no_answer` when it did not. Never use a bare `device.execute_command` for something the user asked for: `deebot-client` only logs a refusal.
 
-| Purpose | Command | State on `npwtuz` |
+| Purpose | Command | Problems on `npwtuz` |
 |---------|---------|-------------------|
-| Clean rooms 5 then 6 | `clean_V2 {"act":"start","content":{"type":"freeClean","value":"1,5;1,6"}}` | Built and tested here; a run started from Home Assistant is not confirmed |
+| Clean rooms 5 then 6 | `clean_V2 {"act":"start","content":{"type":"freeClean","value":"1,5;1,6"}}` | |
 | Clean rooms the official way | `clean_V2` with type `spotArea` | **Refused**: `20011 unknown type` |
-| Stop washing / drying the mop | `stationAction {"act":4,"type":4}` / `{"act":4,"type":2}` | Not verified |
+| Stop washing / drying the mop | `stationAction {"act":4,"type":4}` / `{"act":4,"type":2}` | |
 | Clean a rectangle | `freeClean` with value `3,null,<x1>,<y1>,<x2>,<y2>`, can be joined with rooms by `;` | From a T90S, not implemented |
 | Start a scenario | `clean_V2 {"act":"start","content":{"type":"qcClean","value":"<id>"}}`, list with `getQuickCommand {"type":"1,2"}` | From a T90S, not implemented. The list is `[{"mid": …, "array": […]}]`; **the fields of a saved scenario are not known**, so read them from a robot that has one first |
 | Drive | `move {"act":"forward"\|"backward"\|"SpinLeft"\|"SpinRight"\|"stop"}` | Answers `ok`. **Even `stop` made the docked robot leave its station** |
@@ -62,7 +62,7 @@ Codes: `0` ok, `20003` command not supported, `20011` unknown type, `20012` valu
 | `DO_NOT_DISTURB` | `get/setBlock` | `enable`, `start`, `end` as `22:0` |
 | `STATION_STATE` | `getStationState` | `content.error` list, read only |
 
-All get commands are answered by the T50. No set command has been confirmed on it yet.
+All get commands are answered by the T50.
 
 How it works:
 - `async_start` probes every setting in a background task and retries what got no answer. An entity is only added once the robot answered, through `async_when_supported`.

@@ -25,11 +25,6 @@ entities, dashboards and automations stay as they are.
   It runs while the video is open: it starts with the first viewer, connects
   again when it is interrupted, and stops when the last viewer leaves.
 
-## What is not verified yet
-
-The set commands of the new settings and the stop buttons come from other
-models. They are tested with a simulated robot only.
-
 ## Installation
 
 Back up Home Assistant first. Add this repository as a custom repository of

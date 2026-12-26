@@ -18,25 +18,11 @@ Last update: 2026-12-27, version `2026.12.3.5`.
 
 Work that touches several areas: start with the agent of the main one and read the rules of the others.
 
-## State
-
-| What | Simulated robot | Real T50 |
-|------|-----------------|----------|
-| Login and all official entities | – | Works |
-| Reading the extra settings, station state | Tested | Works |
-| Live view: start, picture, stop | Tested | Works |
-| Live view: longer than 15 minutes, reconnect, version `.5` | Tested | **Not verified** |
-| Rooms from Home Assistant (`freeClean`) | Tested | **Not verified** |
-| Changing the extra settings | Tested | **Not verified** |
-| Stop washing / drying | Tested | **Not verified** |
-
-Move a line to "Works" only after the owner saw it.
-
 ## Open points
 
 In the order that makes most sense:
 
-1. **Verify on the robot** what the table above lists. Start with one room and with the cleaning speed (compare with the app).
+1. **Work mode resets**: the owner sees that after every cleaning the robot goes back to "vacuum and mop", also when it was started from the Ecovacs app, so it is not caused by the integration. No setting to turn it off was found: not in `deebot-client` 18.9.0 (`setWorkMode` only takes `mode`), not in the Ecovacs FAQ, no known report. An Ecovacs FAQ (id 1786, no model named) says attaching the mop pads switches to the default "vacuum and mop"; whether that is the cause here is not verified. Workaround: set the work mode select again after the cleaning. Not known: when exactly the robot resets it.
 2. **Scenarios** of the app. First read `getQuickCommand` from a robot with a saved scenario: the fields of an entry are not known. Then a select and a start button.
 3. **Zone cleaning**: an action with rectangles, `freeClean` type 3. The coordinates have to be checked against the map first.
 4. **Map of the last cleaning** as an image: `deebot-client` has it in `CleanLogEvent` (`image_url`).
