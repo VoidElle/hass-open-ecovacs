@@ -51,7 +51,7 @@ labels. Goal: all of them in Home Assistant.
 38. Movimento (su, destra, giù, sinistra)
 39. Torna alla stazione
 
-## Status (2026-12-27, version 2026.12.3.21)
+## Status (2026-12-27, version 2026.12.3.22)
 
 Checked against the code only, not on the robot. "Seen" = recorded as seen on
 the real T50; "read" = only the read was answered; "built" = made from the app's
@@ -92,40 +92,17 @@ commands, not tried on the robot.
 | 31 | built | select video quality (`setVideoStats`), only if `getVideoStats` is answered | read |
 | 32 | built | select video light (`setFillLight` `videoMode`) | read |
 | 33 | built | select recording reminder (`setVideoRemind`) | read |
-| 34 | to build (dashboard) | grab the frame in the browser; the camera snapshot is empty | no |
+| 34 | built | dashboard card `custom:ecovacs-photo-card` saves a frame of the playing live view | no |
 | 35 | built | action `ecovacs.go_to_point` (`clean_V2` `mapPoint`); moves the robot, refused while the robot or station works | no |
 | 36 | built | button patrol (`clean_V2` `patrol`); moves the robot, same refusal | no |
-| 37 | partial | microphone works, sound of the robot not heard | to robot only |
+| 37 | partial | microphone works (HTTPS only), sound of the robot not heard | to robot only |
 | 38 | done | drive buttons | forward and stop |
 | 39 | done | vacuum return to base | not recorded |
 
-Totals: 17 done, 19 built, 1 partial (37), 1 to build (34), 1 not possible (15).
+Totals: 17 done, 20 built, 1 partial (37), 1 not possible (15).
 
-## Bugs found by reading the code (none reproduced)
-
-1. Fixed in 2026.12.3.17, not tried: `select.wash_temperature` showed the washing
-   method (feature 26) as a water temperature.
-2. Entities of the official integration only log a command the robot refuses.
-3. `deebot-client` #2028: `setWashInfo` without `interval` raises in the library.
-4. `live_view_webrtc.py`: an unanswered `setAudioCallState` is not retried.
-5. `live_view_runtime.py` `close_webrtc`: a quick reopen does not wait for the
-   old session to end.
-6. `drive.py`: the repeated stop is not cancelled by start or return to base.
-7. Fixed in 2026.12.3.18: a partial push before the first answer kept an entity
-   of one value (`run_without_water`) away until a reload.
-8. Fixed in 2026.12.3.18: the diagnostics held the serial number of the station.
-9. Possible, not reproduced: turning automatic emptying on in the app sent
-   `frequency` "manual", which the `Frequency` enum of `deebot-client` does not
-   know.
-
-## Plan
-
-1. With the owner next to the robot: try return to base, backward and turns.
-2. Try the built settings on the robot (6, 9, 10, 12-14, 17, 23-27, 29-33). For 6
-   also check in the app, then whether room and whole home cleanings follow it.
-3. With the owner next to the robot: go to point and patrol (35, 36), pause,
-   stop and return to base during them.
-4. Photo over the video (34, dashboard).
+What is left to try, find out and build, and the known defects:
+[OPEN_POINTS.md](OPEN_POINTS.md).
 
 ## Captured from the app (2026-12-27, `deebot_client` debug log)
 
@@ -178,6 +155,3 @@ A patrol during a room cleaning: the app asks to end the cleaning, then sends th
 stop of 36 and about 0.1 s later the start; the robot answered `patrolling` with
 no idle message in between. With a paused cleaning or a busy station the app was
 not seen.
-
-**Feature 26 shows that `select.wash_temperature` is wrong on the T50**: its
-`mode` is the washing method, not a water temperature.

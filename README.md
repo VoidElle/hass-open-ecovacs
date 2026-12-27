@@ -1,112 +1,190 @@
 # Ecovacs (Open)
 
 The official [Ecovacs integration](https://www.home-assistant.io/integrations/ecovacs)
-of Home Assistant 2026.12.3, plus what a DEEBOT T50 PRO OMNI Gen3 needs. It
-replaces the official integration: it has the same domain, so devices,
-entities, dashboards and automations stay as they are.
+of Home Assistant 2026.12.3 (upstream), plus our own implementations that bring
+it as close as possible to the Ecovacs app for one robot: the **DEEBOT T50 PRO
+OMNI Gen3** (class `npwtuz`).
 
-## What it adds
+It has the same domain as the official integration and replaces it: devices,
+entities, dashboards and automations stay as they are. Other robots keep what
+the official integration gives them; the additions were made for the T50 and
+appear on another model only if it answers the same commands.
 
-- **Login** the way the current Ecovacs app does it. The official integration
-  cannot get the verification code any more
+## Compared with the app
+
+The 39 features of the app, as listed on a T50 PRO OMNI Gen3. Most additions
+were built from the commands the app sends to that robot. **Few of them were
+tried from Home Assistant yet**, so the table says what is known:
+
+- **Upstream**: comes from the official integration. Not separately tried here,
+  unless noted.
+- **Added**: built here. The robot reports the value, or accepted the command
+  from the app. Changing it from Home Assistant was not tried.
+- **Added, tried**: also used from Home Assistant on the real robot.
+
+| # | Feature of the app | In Home Assistant | State |
+|---|--------------------|-------------------|-------|
+| 1 | Cleaning preference (vacuum, mop, both) | select work mode | Upstream, tried |
+| 2 | Suction power | fan speed of the vacuum | Upstream |
+| 3 | Water flow | number, 0 to 50 | Upstream; scale not compared with the app |
+| 4 | Cleaning speed | select | Added |
+| 5 | Number of passes | number | Upstream; effect on room cleaning not known |
+| 6 | Room sequence | action `ecovacs.set_room_sequence` | Added; the saved sequence is not shown |
+| 7 | Resume automatically | switch continuous cleaning | Upstream |
+| 8 | Do not disturb | switch and two times | Added |
+| 9 | Clean along the floor direction | switch | Added |
+| 10 | Low areas: anti-jam or extreme passage | switch extreme passage, off is anti-jam | Added |
+| 11 | Carpets: more suction | switch | Upstream |
+| 12 | Carpets first | switch | Added |
+| 13 | Fine carpet cleaning | switch | Added |
+| 14 | Carpet recognition: standard or sensitive | switch sensitivity | Added |
+| 15 | AI hosting | none | Not possible: no command to the robot was seen |
+| 16 | AIVI 3D obstacle detection | switch, and select sensitivity | Upstream, sensitivity added |
+| 17 | Night vision light | switch | Added; meaning of the value inferred |
+| 18 | TruEdge edge mopping | select | Added |
+| 19 | Child lock | switch | Upstream |
+| 20 | Empty the dustbin | button | Upstream |
+| 21 | Wash the mop | button, and one to stop | Upstream, stop added |
+| 22 | Dry the mop | button, and one to stop | Upstream, stop added |
+| 23 | Automatic emptying | switch and select frequency | Upstream |
+| 24 | Dust collection power | select | Added |
+| 25 | Forced operation without water | switch | Added |
+| 26 | Mop washing method | select eco, standard, deep | Added |
+| 27 | Mop washing frequency | select per room, 10, 15 or 25 min | Added |
+| 28 | Drying duration | select 2, 3 or 4 h | Added |
+| 29 | Energy saving charging | switch and two times | Added |
+| 30 | Cleaning solution dosing | switch | Added |
+| 31 | Video quality | select HD, SD | Added; effect on the video in Home Assistant not known |
+| 32 | Video light | select | Added |
+| 33 | Recording reminder | select voice, light, both | Added |
+| 34 | Photo | dashboard card | Added; not tried in a browser or phone |
+| 35 | Go to a point | action `ecovacs.go_to_point` | Added; moves the robot |
+| 36 | Patrol | button | Added; moves the robot, cannot be resumed after a pause |
+| 37 | Voice call | microphone button of the live view | Added, tried: you are heard, the robot is not |
+| 38 | Move | drive buttons | Added; only forward and stop tried |
+| 39 | Return to the station | return to base | Upstream |
+
+Some of these entities are disabled by default. The commands behind the table are in
+[APP_FEATURES.md](APP_FEATURES.md), what is left to do in
+[OPEN_POINTS.md](OPEN_POINTS.md).
+
+Not in Home Assistant: scenarios, schedules (use automations), and editing the
+map, no-go zones and carpets.
+
+## What else it adds
+
+- **Login** the way the current app does it. The official integration cannot get
+  the verification code any more
   ([core#194725](https://github.com/home-assistant/core/issues/194725)).
-- **Cleaning single rooms** with the T50 PRO OMNI Gen3 (class `npwtuz`), also
-  through the `vacuum.clean_area` action. A command the robot refuses is shown
-  as an error.
-  While such a cleaning runs, start does not replace it with one of the whole
-  home: it shows an error, or resumes it if paused (not yet verified on a
-  real robot).
-- **Settings that only the app had**: cleaning speed, mop washing method,
-  drying duration, edge mopping, obstacle sensitivity, do not disturb, voice
-  assistant and automatic firmware update. Entities only appear for what the
-  robot answers.
-- **More settings of the app**: cleaning along the floor direction, extreme
-  passage (off means the app's anti-jam passage), carpets first, fine carpet
-  cleaning, carpet recognition sensitivity, night vision fill light, dust collection power, forced operation without
-  water, mop auto-wash frequency, energy saving charging and cleaning solution
-  dosing. The commands were
-  seen from the app, but none of these entities was tried on a real robot, and
-  the meaning of several values is inferred (see
-  [APP_FEATURES.md](APP_FEATURES.md)). A change made in the app shows up only
-  if the robot reports it on its own, otherwise after a reload or the action
-  `homeassistant.update_entity`.
-  The former "mop wash temperature" select is the washing method: automations
-  that use its old options `cold`, `warm`, `hot` or `max` have to be changed.
-- **Current room**: a sensor with the name of the room the robot is in, unknown
-  outside of all rooms.
-- **Job**: sensors for the progress of the cleaning and of the mop washing and
-  for the rooms left, and one for the firmware of the station.
-- **Video settings** of the app: video quality (HD, SD), video light and
-  recording reminder. Not tried from Home Assistant; the robot was only seen to
-  answer the quality while the video of the app was open.
-- **Room sequence** (T50 only): the action `ecovacs.set_room_sequence` saves in
-  the robot the order of the rooms, like the app. `rooms` is a list of room ids
-  (see the `rooms` attribute of the vacuum); left out rooms are not part of the
-  sequence and `[]` removes it. Not tried from Home Assistant, the saved
-  sequence is not shown, and whether cleanings started here follow it is not
-  known.
-- **Go to point and patrol** (T50 only): the action `ecovacs.go_to_point` with
-  `x` and `y` in map coordinates and a patrol button. **Both move the robot**
-  and were not tried from Home Assistant; only points the app itself lists were
-  seen to work. Use them first while you stand next to the robot. Meanwhile the
-  vacuum shows idle or paused. Pause, stop and return to base apply. A paused
-  one cannot be resumed from Home Assistant. Both are refused while the robot
-  cleans, returns, is paused or in error, or the station washes, empties or
-  dries: stop the cleaning first. A running point or patrol is stopped first.
-- **Buttons** to stop washing or drying the mop.
-- **Drive**: buttons for short moves, each
-  followed by an automatic stop. Only forward was tried on a real robot: about
-  25 cm per press, about 50 cm when it leaves the station.
-  Use them only while you stand next to the robot, away from stairs. If Home
-  Assistant or the network fails after a move, no stop is sent.
-- **Distance from station**: a diagnostic sensor, disabled by default.
-- **Zone cleaning** (T50 only): the action `ecovacs.clean_zone` cleans
-  rectangles `[x1, y1, x2, y2]` in map coordinates. The format comes from
-  another model: not tried on a real T50, coordinates not checked against its
-  map.
-- **Last cleaning map**: an image, which appears once the Ecovacs cloud returns
-  a map of a past cleaning. Not tried on a real robot.
-- **Robot position**: diagnostic sensors, disabled by default, unit assumed to
-  be mm. Not tried on a real robot.
-- **Errors of the station**, such as a full dirty water tank, and error
-  descriptions in Italian.
-- **Live view** (optional): enter the video PIN of the Ecovacs app in the
-  options of the integration. The needed library is only installed then. The
-  browser connects to the robot itself (WebRTC) and Home Assistant only passes
-  the signalling on, so the delay is small. Works on the T50 PRO OMNI Gen3, also
-  over a mobile network, without a TURN server.
-  The camera of the robot runs only while the video is open. A second browser
-  takes the video over from the first.
-  Because the video does not pass through Home Assistant, the still picture of
-  the camera (also for snapshots) is an empty one: set a dashboard card to the
-  "live" camera view to see the video in it.
-- **Microphone** of the live view: with its button you talk through the robot,
-  like the voice call of the app. The button is only in the more-info dialog of
-  the camera and needs HTTPS and the preview feature "Two-way audio" of Home
-  Assistant. The sound of the robot is not heard yet.
+- **Cleaning single rooms** of the T50, also through `vacuum.clean_area`. While
+  such a cleaning runs, start does not replace it with one of the whole home: it
+  shows an error, or resumes it if paused (resuming not verified on the robot).
+- **Live view** with little delay: the browser connects to the robot itself
+  (WebRTC). Works on the T50, also over a mobile network.
+- **Sensors**: current room, progress of cleaning and mop washing, rooms left,
+  station firmware, distance from the station, robot position.
+- **Errors**: those of the station, such as a full dirty water tank, and
+  descriptions in Italian. A command refused by the robot is shown as an error,
+  except by entities of the official integration, which only log it.
+- **Zone cleaning** and the **map of the last cleaning**: built, not tried on a
+  T50.
+
+Entities for the added settings appear only if the robot answers them. A change
+made in the app shows up when the robot reports it, otherwise after a reload or
+the action `homeassistant.update_entity`.
 
 ## Installation
 
 Back up Home Assistant first. Add this repository as a custom repository of
-type *Integration* in HACS, or copy `custom_components/ecovacs` to
-the `custom_components` folder of your configuration. Restart Home Assistant.
+type *Integration* in HACS, or copy `custom_components/ecovacs` to the
+`custom_components` folder of your configuration. Restart Home Assistant.
 
 To go back to the official integration, delete the folder and restart.
 
-## Updating to a new Home Assistant version
+The select "mop wash temperature" of versions before 2026.12.3.17 is now the
+washing method: automations with its old options `cold`, `warm`, `hot` or `max`
+have to be changed.
 
-The branch `upstream` holds unmodified copies of the official integration.
-Import the new version there and merge it into `main`.
+## Use
 
-## Tests
+### Commands that move the robot
+
+Try drive, patrol and go to a point first **while you stand next to the robot,
+away from stairs**. If Home Assistant or the network fails after a drive move, no
+stop is sent.
+
+- **Drive**: each press is a short move with an automatic stop, about 25 cm
+  forward, about 50 cm when it leaves the station.
+- **Go to a point**: `x` and `y` in map coordinates. Only points saved by the app
+  were seen to work.
+- **Patrol and go to a point** are refused while the robot cleans, returns, is
+  paused or in error, and while the station washes, empties or dries (drying
+  takes hours). Stop a cleaning first; the app asks for the same. Meanwhile the
+  vacuum shows idle or paused. Stop and return to base work after a pause too.
+
+```yaml
+action: ecovacs.go_to_point
+target:
+  entity_id: vacuum.robot
+data:
+  x: -1500
+  y: 200
+```
+
+### Room sequence and zones
+
+`rooms` holds room ids, listed in the `rooms` attribute of the vacuum. Rooms left
+out are not part of the sequence, `[]` removes it. Whether cleanings started from
+Home Assistant follow it is not known.
+
+```yaml
+action: ecovacs.set_room_sequence
+target:
+  entity_id: vacuum.robot
+data:
+  rooms: [5, 6, 2]
+```
+
+`ecovacs.clean_zone` cleans rectangles `[x1, y1, x2, y2]` in map coordinates. Its
+format comes from another model.
+
+### Live view, microphone and photo
+
+Enter the video PIN of the app in the options of the integration. The needed
+library is only installed then. The camera of the robot runs only while the video
+is open, and a second browser takes the video over from the first. There is no
+TURN server: a network that allows no direct connection gets no video.
+
+The video does not pass through Home Assistant, so the still picture of the
+camera, also for snapshots, is an empty one. Set a dashboard card to the "live"
+camera view.
+
+- **Microphone**: only in the more-info dialog of the camera. It needs HTTPS, also
+  in the companion app, and the preview feature "Two-way audio" of Home Assistant.
+- **Photo**: a card that saves the current frame as a JPEG. It needs the playing
+  video on the same dashboard view. Reload the page once after the update.
+
+```yaml
+type: vertical-stack
+cards:
+  - type: picture-entity
+    entity: camera.robot_live_view
+    camera_view: live
+  - type: custom:ecovacs-photo-card
+    entity: camera.robot_live_view
+```
+
+## Development
+
+The branch `upstream` holds unmodified copies of the official integration, `main`
+is that plus our changes. For a new Home Assistant version, import it there and
+merge it into `main` (see [agents/upstream.md](agents/upstream.md)).
 
     pip install -r requirements_test.txt
     python -m pytest
 
-## Development
-
-[HANDOFF.md](HANDOFF.md) has the current state and the open points. The folder
-`agents` holds instructions for coding agents.
+The tests use a simulated robot. [HANDOFF.md](HANDOFF.md) has the current state and
+the rules, the folder `agents` holds instructions for coding agents.
 
 ## Licence and credits
 
