@@ -203,15 +203,14 @@ def async_add_extra_entities(
 
         @callback
         def add(device: Device = device, extras: DeviceExtras = extras) -> None:
-            # An entity of one value needs the robot to report that value
-            field = getattr(entity_description, "field", None)
-            if field is not None and field not in extras.data[setting]:
-                return
             async_add_entities(
                 [entity_class(device, extras, setting, entity_description)]
             )
 
-        extras.async_when_supported(setting, add)
+        # An entity of one value needs the robot to report that value
+        extras.async_when_supported(
+            setting, add, getattr(entity_description, "field", None)
+        )
 
 
 @dataclass(kw_only=True, frozen=True)

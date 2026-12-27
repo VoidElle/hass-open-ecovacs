@@ -63,7 +63,7 @@ Codes: `0` ok, `20003` command not supported, `20011` unknown type, `20012` valu
 | Constant | Get / set | Values |
 |----------|-----------|--------|
 | `CLEANING_SPEED` | `get/setCustomAreaMode` | `sweepMode` 0 standard, 1 deep, 2 quick |
-| `WASH_INFO` | `get/setWashInfo` | `mode` washing method 0 eco, 1 standard, 2 deep; `wiseMode` 1 per room, 0 by `interval` 10/15/25 (maybe read as `roomwise`); `dryMop` run without water. All inferred. Always send `interval` back |
+| `WASH_INFO` | `get/setWashInfo` | `mode` washing method 0 eco, 1 standard, 2 deep; `wiseMode` 1 per room, 0 by `interval` 10/15/25 (the T50 reports `wiseMode`; another robot `roomwise`); `dryMop` run without water. All inferred. Always send `interval` back |
 | `DRYING_DURATION` | `get/setDryingDuration` | `duration` 120, 180, 240 minutes |
 | `MOP_EXTENSION` | `get/setMopExpandState` | `enable`, `level` 1 standard, 0 extreme |
 | `OBSTACLE_SENSITIVITY` | `get/setTrueDetect` | `level` 1 standard, 0 high; keep `enable` |
@@ -85,7 +85,7 @@ How it works:
 - Pushes can hold only the changed fields, so `_update` merges.
 - `async_set` sends, then reads the value back. The entity shows what the robot reports.
 - An entity that sends other fields back names them in `keep`: `_async_set` reads them again first.
-- A description with `field` only gets an entity if the robot reports that field.
+- A description with `field` only gets an entity once the robot reports that field. A push may hold only some fields, so only the answer to the get command ends the probing.
 - Station code `314` (optional module not installed) is always reported and is ignored.
 
 ### Adding a setting

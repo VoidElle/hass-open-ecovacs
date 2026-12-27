@@ -24,6 +24,8 @@ REDACT_CONFIG = {
     CONF_OVERRIDE_REST_URL,
 }
 REDACT_DEVICE = {"did", CONF_NAME, "homeId"}
+# Serial number of the station
+REDACT_EXTRAS = {"sn"}
 
 
 async def async_get_config_entry_diagnostics(
@@ -44,7 +46,10 @@ async def async_get_config_entry_diagnostics(
         for device in controller.legacy_devices
     ]
 
-    diag["extras"] = [extras.diagnostics() for _, extras in controller.extras]
+    diag["extras"] = [
+        async_redact_data(extras.diagnostics(), REDACT_EXTRAS)
+        for _, extras in controller.extras
+    ]
 
     if controller.live_view is not None:
         diag["live_view"] = controller.live_view.diagnostics()

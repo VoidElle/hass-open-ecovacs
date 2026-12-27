@@ -10,7 +10,7 @@ from pathlib import Path
 import ssl
 from types import SimpleNamespace
 from typing import Any
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from deebot_client.command import Command
 from deebot_client.device import Device
@@ -37,6 +37,7 @@ from webrtc_models import RTCIceCandidateInit
 from custom_components.ecovacs import drive, live_view
 from custom_components.ecovacs.config_flow import EcovacsConfigFlow
 from custom_components.ecovacs.diagnostics import async_get_config_entry_diagnostics
+from custom_components.ecovacs.extras import WASH_INFO, DeviceExtras
 from custom_components.ecovacs.live_view_webrtc import (
     _media_summary,
 )
@@ -272,6 +273,19 @@ async def test_switch_the_robot_lacks(hass: HomeAssistant) -> None:
     assert not er.async_get(hass).async_get_entity_id(
         "switch", "ecovacs", "robot-id_carpet_recognition_sensitivity"
     )
+
+
+async def test_partial_push_before_the_answer(hass: HomeAssistant) -> None:
+    """A push without the field neither ends the probing nor drops the entity."""
+    extras = DeviceExtras(hass, MagicMock())
+    add = MagicMock()
+    extras.async_when_supported(WASH_INFO, add, "dryMop")
+    extras._handle_message("onWashInfo", {"body": {"data": {"mode": 2}}})
+    add.assert_not_called()
+    assert "getWashInfo" in extras.diagnostics()["no_answer"]
+    for _ in range(2):
+        extras._handle_message("onWashInfo", {"body": {"data": {"dryMop": 0}}})
+    add.assert_called_once()
 
 
 @pytest.mark.usefixtures("mqtt")
@@ -800,6 +814,7 @@ async def test_live_view_camera(hass: HomeAssistant, entry: ConfigEntry) -> None
     )
     assert "0000" not in dump
     assert "not-a-password" not in dump
+    assert "station-serial" not in dump
 
 
 AUTO = ("clean_V2", {"act": "start", "content": {"type": "auto"}})

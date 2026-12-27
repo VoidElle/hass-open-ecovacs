@@ -183,7 +183,7 @@ class DeviceExtras:
         self.data: dict[Setting, dict[str, Any]] = {}
         self._unknown = set(SETTINGS)
         self._listeners: dict[Setting, list[CALLBACK_TYPE]] = {}
-        self._on_supported: dict[Setting, list[CALLBACK_TYPE]] = {}
+        self._on_supported: dict[Setting, list[tuple[CALLBACK_TYPE, str | None]]] = {}
         self._back_online = asyncio.Event()
         self._refresh_station = asyncio.Event()
         # Driven with the move command
@@ -310,22 +310,21 @@ class DeviceExtras:
         new = {**self.data.get(setting, {}), **data}
         if not setting.required <= new.keys():
             return
-        is_new = setting not in self.data
         self.data[setting] = new
-        self._unknown.discard(setting)
-        if is_new:
-            for supported in self._on_supported.pop(setting, []):
-                supported()
+        for action, field in self._on_supported.pop(setting, []):
+            self.async_when_supported(setting, action, field)
         for listener in list(self._listeners.get(setting, [])):
             listener()
 
     @callback
-    def async_when_supported(self, setting: Setting, action: CALLBACK_TYPE) -> None:
-        """Call action once the robot is known to have the setting."""
-        if setting in self.data:
+    def async_when_supported(
+        self, setting: Setting, action: CALLBACK_TYPE, field: str | None = None
+    ) -> None:
+        """Call action once the robot is known to have the setting, and its field."""
+        if setting in self.data and (field is None or field in self.data[setting]):
             action()
         else:
-            self._on_supported.setdefault(setting, []).append(action)
+            self._on_supported.setdefault(setting, []).append((action, field))
 
     @callback
     def async_listen(self, setting: Setting, action: CALLBACK_TYPE) -> CALLBACK_TYPE:

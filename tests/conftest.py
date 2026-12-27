@@ -46,7 +46,7 @@ class FakeRobot:
             "TrueDetect": {"enable": 1, "level": 1},
             "Block": {"enable": 0, "start": "22:0", "end": "8:0"},
             "WorkProgressReport": {"clean": 21, "dry": 0, "wash": 0},
-            "StationInfo": {"model": "OMNI", "wkVer": "0.6.0"},
+            "StationInfo": {"model": "OMNI", "sn": "station-serial", "wkVer": "0.6.0"},
             "CleanDataUpdate_V3": {"content": [], "type": ""},
             "ChargeState": {"isCharging": 1, "mode": "slot"},
             "CleanInfo_V2": {"state": "idle", "trigger": "none"},

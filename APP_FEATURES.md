@@ -51,7 +51,7 @@ labels. Goal: all of them in Home Assistant.
 38. Movimento (su, destra, giù, sinistra)
 39. Torna alla stazione
 
-## Status (2026-12-27, version 2026.12.3.17)
+## Status (2026-12-27, version 2026.12.3.18)
 
 Checked against the code only, not on the robot. "Seen" = recorded as seen on
 the real T50; "read" = only the read was answered; "built" = made from the app's
@@ -111,6 +111,9 @@ Totals: 15 done, 12 built, 5 partial, 1 to build, 5 need a capture, 1 not possib
 5. `live_view_runtime.py` `close_webrtc`: a quick reopen does not wait for the
    old session to end.
 6. `drive.py`: the repeated stop is not cancelled by start or return to base.
+7. Fixed in 2026.12.3.18: a partial push before the first answer kept an entity
+   of one value (`run_without_water`) away until a reload.
+8. Fixed in 2026.12.3.18: the diagnostics held the serial number of the station.
 
 ## Plan
 
