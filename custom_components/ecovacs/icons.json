@@ -175,6 +175,9 @@
       }
     },
     "sensor": {
+      "clean_progress": {
+        "default": "mdi:progress-check"
+      },
       "current_room": {
         "default": "mdi:map-marker"
       },
@@ -259,11 +262,17 @@
       "network_ssid": {
         "default": "mdi:wifi"
       },
+      "rooms_left": {
+        "default": "mdi:floor-plan"
+      },
       "station_distance": {
         "default": "mdi:map-marker-distance"
       },
       "station_error": {
         "default": "mdi:alert-circle"
+      },
+      "station_firmware": {
+        "default": "mdi:chip"
       },
       "station_state": {
         "default": "mdi:home"
@@ -297,6 +306,9 @@
       },
       "total_stats_time_mower": {
         "default": "mdi:timer-outline"
+      },
+      "wash_progress": {
+        "default": "mdi:progress-wrench"
       }
     },
     "switch": {
@@ -344,6 +356,12 @@
       },
       "voice_assistant": {
         "default": "mdi:microphone"
+      },
+      "voice_call": {
+        "default": "mdi:phone-off",
+        "state": {
+          "on": "mdi:phone-in-talk"
+        }
       }
     },
     "time": {

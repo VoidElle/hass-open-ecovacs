@@ -68,6 +68,9 @@ Codes: `0` ok, `20003` command not supported, `20011` unknown type, `20012` valu
 | `OBSTACLE_SENSITIVITY` | `get/setTrueDetect` | `level` 1 standard, 0 high; keep `enable` |
 | `DO_NOT_DISTURB` | `get/setBlock` | `enable`, `start`, `end` as `22:0` |
 | `STATION_STATE` | `getStationState` | `content.error` list, read only |
+| `WORK_PROGRESS` | `getWorkProgressReport` | `clean`, `wash` in percent, pushed every second while washing. `dry` stays 0 also while drying, so it has no sensor |
+| `STATION_INFO` | `getStationInfo` | `wkVer` firmware of the station, `model` |
+| `JOB_ROOMS` | `getCleanDataUpdate_V3` | `content`: a room per pass with `id`, `type` 1, `status` 1 waiting, 2 running, 3 done (seen with a job of one room) |
 
 All get commands are answered by the T50.
 

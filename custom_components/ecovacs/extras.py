@@ -37,6 +37,10 @@ _STATION_REFRESH_DELAY = 5
 # that confirms it. Not for ever: a robot may never send one.
 _ROOM_JOB_CONFIRM_TIMEOUT = 60
 
+# In the rooms of a job. The status is 1 before, 2 during and 3 after the work
+_JOB_ROOM = 1
+_JOB_ROOM_DONE = 3
+
 # Station codes that are no error. 314 ("silver ion module not installed") is
 # always listed by stations that do not have this optional module.
 _IGNORED_STATION_CODES = frozenset({0, 100, 314})
@@ -71,6 +75,10 @@ OBSTACLE_SENSITIVITY = Setting(
 )
 DO_NOT_DISTURB = Setting("getBlock", frozenset({"enable", "start", "end"}), "setBlock")
 STATION_STATE = Setting("getStationState", frozenset({"content"}))
+WORK_PROGRESS = Setting("getWorkProgressReport", frozenset({"clean", "wash"}))
+STATION_INFO = Setting("getStationInfo", frozenset({"wkVer"}))
+# Rooms of the running job, no content without one
+JOB_ROOMS = Setting("getCleanDataUpdate_V3", frozenset({"content"}))
 
 SETTINGS = (
     WASH_INFO,
@@ -80,6 +88,9 @@ SETTINGS = (
     OBSTACLE_SENSITIVITY,
     DO_NOT_DISTURB,
     STATION_STATE,
+    WORK_PROGRESS,
+    STATION_INFO,
+    JOB_ROOMS,
 )
 _BY_MESSAGE = {setting.message: setting for setting in SETTINGS}
 
@@ -99,6 +110,25 @@ def station_errors(data: Mapping[str, Any]) -> list[int]:
         if code not in _IGNORED_STATION_CODES and code not in codes:
             codes.append(code)
     return codes
+
+
+def rooms_left(data: Mapping[str, Any]) -> int:
+    """Return how many rooms of the running job are not done.
+
+    A room is listed once per pass, such as vacuuming and then mopping.
+    """
+    content = data.get("content")
+    if not isinstance(content, list):
+        return 0
+    return len(
+        {
+            item.get("id")
+            for item in content
+            if isinstance(item, Mapping)
+            and item.get("type") == _JOB_ROOM
+            and item.get("status") != _JOB_ROOM_DONE
+        }
+    )
 
 
 class DeviceExtras:

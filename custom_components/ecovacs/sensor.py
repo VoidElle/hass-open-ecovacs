@@ -63,7 +63,15 @@ from .entity import (
     async_add_extra_entities,
 )
 from .errors import describe_error
-from .extras import STATION_STATE, station_errors
+from .extras import (
+    JOB_ROOMS,
+    STATION_INFO,
+    STATION_STATE,
+    WORK_PROGRESS,
+    Setting,
+    rooms_left,
+    station_errors,
+)
 from .rooms import Outline, parse_map_info, parse_outline, room_at
 from .util import get_name_key, get_options, get_supported_entities
 
@@ -269,6 +277,46 @@ STATION_ERROR_DESCRIPTION = SensorEntityDescription(
 )
 
 
+@dataclass(kw_only=True, frozen=True)
+class EcovacsExtraSensorEntityDescription(SensorEntityDescription):
+    """Description of a sensor deebot-client does not know."""
+
+    setting: Setting
+    value_fn: Callable[[Mapping[str, Any]], StateType]
+
+
+# "dry" is left out: the T50 reports 0 also while it dries the mop
+EXTRA_SENSOR_DESCRIPTIONS = (
+    EcovacsExtraSensorEntityDescription(
+        key="clean_progress",
+        translation_key="clean_progress",
+        native_unit_of_measurement=PERCENTAGE,
+        setting=WORK_PROGRESS,
+        value_fn=lambda data: data["clean"],
+    ),
+    EcovacsExtraSensorEntityDescription(
+        key="wash_progress",
+        translation_key="wash_progress",
+        native_unit_of_measurement=PERCENTAGE,
+        setting=WORK_PROGRESS,
+        value_fn=lambda data: data["wash"],
+    ),
+    EcovacsExtraSensorEntityDescription(
+        key="rooms_left",
+        translation_key="rooms_left",
+        setting=JOB_ROOMS,
+        value_fn=rooms_left,
+    ),
+    EcovacsExtraSensorEntityDescription(
+        key="station_firmware",
+        translation_key="station_firmware",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        setting=STATION_INFO,
+        value_fn=lambda data: data["wkVer"],
+    ),
+)
+
+
 async def async_setup_entry(
     hass: HomeAssistant,
     config_entry: EcovacsConfigEntry,
@@ -343,6 +391,14 @@ async def async_setup_entry(
         STATION_STATE,
         STATION_ERROR_DESCRIPTION,
     )
+    for description in EXTRA_SENSOR_DESCRIPTIONS:
+        async_add_extra_entities(
+            controller,
+            async_add_entities,
+            EcovacsExtraSensor,
+            description.setting,
+            description,
+        )
 
 
 class EcovacsSensor(
@@ -550,6 +606,18 @@ class EcovacsStationDistanceSensor(EcovacsEntity[CapabilityMap], SensorEntity):
                 self.async_write_ha_state()
 
         self._subscribe(self._capability.position.event, on_positions)
+
+
+class EcovacsExtraSensor(EcovacsExtraEntity, SensorEntity):
+    """Value deebot-client does not report."""
+
+    entity_description: EcovacsExtraSensorEntityDescription
+
+    @property
+    @override
+    def native_value(self) -> StateType:
+        """Return the value."""
+        return self.entity_description.value_fn(self._data)
 
 
 class EcovacsStationErrorSensor(EcovacsExtraEntity, SensorEntity):

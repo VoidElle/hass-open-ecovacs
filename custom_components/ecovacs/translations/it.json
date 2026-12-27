@@ -238,6 +238,9 @@
             }
         },
         "sensor": {
+            "clean_progress": {
+                "name": "Avanzamento pulizia"
+            },
             "current_room": {
                 "name": "Stanza attuale"
             },
@@ -300,6 +303,9 @@
             "network_ssid": {
                 "name": "SSID Wi-Fi"
             },
+            "rooms_left": {
+                "name": "Stanze rimanenti"
+            },
             "station_distance": {
                 "name": "Distanza dalla base"
             },
@@ -310,6 +316,9 @@
                         "name": "Descrizione"
                     }
                 }
+            },
+            "station_firmware": {
+                "name": "Firmware base"
             },
             "station_state": {
                 "state": {
@@ -330,6 +339,9 @@
             },
             "total_stats_cleanings": {
                 "name": "Pulizie totali"
+            },
+            "wash_progress": {
+                "name": "Avanzamento lavaggio mocio"
             }
         },
         "switch": {
@@ -365,6 +377,9 @@
             },
             "voice_assistant": {
                 "name": "Assistente vocale"
+            },
+            "voice_call": {
+                "name": "Chiamata vocale"
             }
         },
         "time": {
@@ -408,6 +423,9 @@
         },
         "drive_station_busy": {
             "message": "La stazione sta lavorando sul robot. Attendi che finisca"
+        },
+        "live_view_closed": {
+            "message": "Apri prima il video dal vivo: la chiamata vocale fa parte del video"
         },
         "room_cleaning_running": {
             "message": "È già in corso la pulizia di alcune stanze. Fermala prima di pulire tutta la casa"

@@ -212,6 +212,33 @@ async def test_stop_station(
     assert robot.sent[-1] == ("stationAction", {"act": 4, "type": kind})
 
 
+async def test_job_sensors(
+    hass: HomeAssistant, mqtt: AsyncMock, robot: FakeRobot
+) -> None:
+    """The progress and the rooms of a job follow the robot."""
+    assert value(hass, "sensor", "clean_progress") == "21"
+    assert value(hass, "sensor", "rooms_left") == "0"
+    assert value(hass, "sensor", "station_firmware") == "0.6.0"
+
+    robot.push(mqtt, "onWorkProgressReport", {"clean": 40, "dry": 0, "wash": 7})
+    rooms = [(5, 3), (5, 2), (6, 1), (6, 1), (7, 3)]
+    robot.push(
+        mqtt,
+        "onCleanDataUpdate_V3",
+        {
+            "content": [
+                *({"id": room, "status": status, "type": 1} for room, status in rooms),
+                {"id": 9, "status": 1, "type": 3},
+                "junk",
+            ]
+        },
+    )
+    await hass.async_block_till_done()
+    assert value(hass, "sensor", "clean_progress") == "40"
+    assert value(hass, "sensor", "wash_progress") == "7"
+    assert value(hass, "sensor", "rooms_left") == "2"
+
+
 async def test_messages_and_station_error(
     hass: HomeAssistant, mqtt: AsyncMock, robot: FakeRobot
 ) -> None:
@@ -410,6 +437,46 @@ async def test_voice_call(
     await asyncio.sleep(0.05)
     ended = ("setAudioCallState", {"state": 0}) in robot.sent
     assert ended is (tries == 1)
+    assert alone()
+
+
+async def test_voice_call_switch(
+    hass: HomeAssistant, audio: SimpleNamespace, robot: FakeRobot
+) -> None:
+    """The switch starts the sound for a browser without microphone."""
+
+    async def turn(service: str) -> None:
+        await hass.services.async_call(
+            "switch",
+            service,
+            {"entity_id": entity(hass, "switch", "voice_call")},
+            blocking=True,
+        )
+
+    assert value(hass, "switch", "voice_call") == "unavailable"
+    await offer(audio)
+    audio.sockets[0].receive("SDP_ANSWER", {"sdp": "robot-answer"})
+    await asyncio.sleep(0.05)
+    assert value(hass, "switch", "voice_call") == "off"
+
+    await turn("turn_on")
+    assert robot.sent[-1] == ("setAudioCallState", {"state": 1, "clientId": "viewer"})
+    assert value(hass, "switch", "voice_call") == "on"
+    await turn("turn_off")
+    assert robot.sent[-1] == ("setAudioCallState", {"state": 0})
+    assert value(hass, "switch", "voice_call") == "off"
+
+    robot.rejected["setAudioCallState"] = (1, "busy")
+    with pytest.raises(HomeAssistantError):
+        await turn("turn_on")
+    assert value(hass, "switch", "voice_call") == "off"
+
+    del robot.rejected["setAudioCallState"]
+    await turn("turn_on")
+    audio.camera.close_webrtc_session("one")
+    await asyncio.sleep(0.05)
+    assert robot.sent[-1] == ("setAudioCallState", {"state": 0})
+    assert value(hass, "switch", "voice_call") == "unavailable"
     assert alone()
 
 

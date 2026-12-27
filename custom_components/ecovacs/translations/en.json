@@ -284,6 +284,9 @@
             }
         },
         "sensor": {
+            "clean_progress": {
+                "name": "Cleaning progress"
+            },
             "current_room": {
                 "name": "Current room"
             },
@@ -376,6 +379,9 @@
             "network_ssid": {
                 "name": "Wi-Fi SSID"
             },
+            "rooms_left": {
+                "name": "Rooms left"
+            },
             "station_distance": {
                 "name": "Distance from station"
             },
@@ -386,6 +392,9 @@
                         "name": "Description"
                     }
                 }
+            },
+            "station_firmware": {
+                "name": "Station firmware"
             },
             "station_state": {
                 "name": "Station state",
@@ -425,6 +434,9 @@
             },
             "total_stats_time_mower": {
                 "name": "Total mowing duration"
+            },
+            "wash_progress": {
+                "name": "Mop washing progress"
             }
         },
         "switch": {
@@ -472,6 +484,9 @@
             },
             "voice_assistant": {
                 "name": "Voice assistant"
+            },
+            "voice_call": {
+                "name": "Voice call"
             }
         },
         "time": {
@@ -524,6 +539,9 @@
         },
         "invalid_auth": {
             "message": "Invalid credentials"
+        },
+        "live_view_closed": {
+            "message": "Open the live view first: the voice call belongs to the video"
         },
         "room_cleaning_running": {
             "message": "A room cleaning is already running. Stop it first to clean the whole home"

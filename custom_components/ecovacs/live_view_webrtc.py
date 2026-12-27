@@ -24,10 +24,11 @@ from homeassistant.components.camera import (
     WebRTCError,
     WebRTCSendMessage,
 )
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util.ssl import get_default_context
 
 from . import live_view
-from .commands import RawCommand
+from .commands import RawCommand, async_execute
 
 if TYPE_CHECKING:
     from .live_view_runtime import LiveViewRuntime
@@ -91,7 +92,9 @@ class LiveViewWebRTCSession:
         self.answered = False
         self._runtime = runtime
         self._device = device
-        self._call_sent = False
+        self.calling = False
+        self._client_id: str | None = None
+        self._caller: asyncio.Task[None] | None = None
         self._robot = robot
         self._offer_sdp = offer_sdp
         self._send_message = send_message
@@ -123,7 +126,7 @@ class LiveViewWebRTCSession:
         return self._task
 
     async def _run(self) -> None:
-        websocket = sender = pinger = caller = None
+        websocket = sender = pinger = None
         try:
             async with asyncio.timeout(ANSWER_TIMEOUT) as deadline:
                 await self._prepare()
@@ -138,6 +141,7 @@ class LiveViewWebRTCSession:
                     pin=runtime.pin,
                     robot=self._robot,
                 )
+                self._client_id = info.client_id
                 await live_view.async_send_app_ping(
                     runtime.http, credentials=credentials, robot=self._robot
                 )
@@ -172,8 +176,8 @@ class LiveViewWebRTCSession:
                         deadline.reschedule(None)
                         # Home Assistant does not tell when the sound is turned
                         # on, only a new offer when the microphone is
-                        if caller is None and _has_microphone(self._offer_sdp):
-                            caller = asyncio.create_task(self._call(info.client_id))
+                        if self._caller is None and _has_microphone(self._offer_sdp):
+                            self._caller = asyncio.create_task(self._call_soon())
                 if not self.answered:
                     raise ConnectionError("Signalling closed before the answer")
                 # The media does not need the signalling any more
@@ -191,38 +195,55 @@ class LiveViewWebRTCSession:
                 )
             )
         finally:
-            if tasks := [task for task in (pinger, sender, caller) if task is not None]:
+            if tasks := [
+                task for task in (pinger, sender, self._caller) if task is not None
+            ]:
                 for task in tasks:
                     task.cancel()
                 await asyncio.wait(tasks)
-            if self._call_sent:
+            if self.calling:
                 with contextlib.suppress(Exception):
                     async with asyncio.timeout(_HANG_UP_TIMEOUT):
-                        await self._device.execute_command(
-                            RawCommand("setAudioCallState", {"state": 0})
-                        )
+                        await self.async_hang_up()
             if websocket is not None:
                 with contextlib.suppress(Exception):
                     await websocket.close()
             self._on_end(self)
 
-    async def _call(self, client_id: str) -> None:
+    async def async_call(self) -> None:
         """Start the "voice call" of the app: without it there is no sound."""
-        for delay in _CALL_DELAYS:
-            await asyncio.sleep(delay)
-            command = RawCommand(
-                "setAudioCallState", {"state": 1, "clientId": client_id}
-            )
-            # Also without an answer the robot may have got it
-            self._call_sent = True
-            await self._device.execute_command(command)
+        command = RawCommand(
+            "setAudioCallState", {"state": 1, "clientId": self._client_id}
+        )
+        # Before the answer: also without one the robot may have got it
+        self.calling = True
+        try:
+            await async_execute(self._device, command)
+        except HomeAssistantError:
+            self.calling = not command.answered
+            raise
+        finally:
             _LOGGER.debug(
                 "Voice call: answered %s, code %s", command.answered, command.code
             )
-            if command.ok:
+            self._runtime.notify()
+
+    async def async_hang_up(self) -> None:
+        """End the voice call."""
+        if self._caller is not None:
+            self._caller.cancel()
+        await async_execute(self._device, RawCommand("setAudioCallState", {"state": 0}))
+        self.calling = False
+        self._runtime.notify()
+
+    async def _call_soon(self) -> None:
+        """Start the voice call once the video runs."""
+        for delay in _CALL_DELAYS:
+            await asyncio.sleep(delay)
+            if self.calling:
                 return
-            if command.answered:
-                self._call_sent = False
+            with contextlib.suppress(HomeAssistantError):
+                await self.async_call()
 
     async def _keep_alive(self) -> None:
         """Repeat the start ping: without it the robot turns its camera off."""

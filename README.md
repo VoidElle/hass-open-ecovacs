@@ -21,7 +21,9 @@ entities, dashboards and automations stay as they are.
   assistant and automatic firmware update. Entities only appear for what the
   robot answers.
 - **Current room**: a sensor with the name of the room the robot is in, unknown
-  outside of all rooms (not yet verified on a real robot).
+  outside of all rooms.
+- **Job**: sensors for the progress of the cleaning and of the mop washing and
+  for the rooms left, and one for the firmware of the station.
 - **Buttons** to stop washing or drying the mop.
 - **Drive** (experimental, disabled by default): buttons for short moves, each
   followed by an automatic stop. Not tried on a real robot yet: enable them only
@@ -40,9 +42,9 @@ entities, dashboards and automations stay as they are.
   Because the video does not pass through Home Assistant, the still picture of
   the camera (also for snapshots) is an empty one: set a dashboard card to the
   "live" camera view to see the video in it.
-- **Sound and microphone** of the live view (not confirmed yet) start together
-  with the microphone button, like the voice call of the app. The button is only
-  in the more-info dialog of the camera, dashboard cards always play muted. It
+- **Sound and microphone** of the live view (not confirmed yet) start with
+  the switch "Voice call", which is available while the video is open, or with
+  the microphone button, like the voice call of the app. The button is only in the more-info dialog of the camera, dashboard cards always play muted. It
   needs HTTPS and the preview feature "Two-way audio" of Home Assistant.
 
 ## Installation

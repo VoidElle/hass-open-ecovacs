@@ -2,28 +2,35 @@
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, override
+from typing import TYPE_CHECKING, Any, override
 
 from deebot_client.capabilities import CapabilitySet
 from deebot_client.command import CommandWithMessageHandling
+from deebot_client.device import Device
 from deebot_client.events import EnableEvent, OtaEvent
 from deebot_client.events.auto_empty import AutoEmptyEvent
 
 from homeassistant.components.switch import SwitchEntity, SwitchEntityDescription
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
+from .const import DOMAIN
 from .controller import EcovacsConfigEntry
 from .entity import (
     EcovacsCapabilityEntityDescription,
     EcovacsDescriptionEntity,
     EcovacsEntity,
     EcovacsExtraEntity,
+    EcovacsLiveViewEntity,
     async_add_extra_entities,
 )
 from .extras import DO_NOT_DISTURB
 from .util import get_supported_entities
+
+if TYPE_CHECKING:
+    from .live_view_runtime import LiveViewRuntime
 
 
 @dataclass(kw_only=True, frozen=True)
@@ -159,6 +166,10 @@ async def async_setup_entry(
     )
     if entities:
         async_add_entities(entities)
+    if (live_view := controller.live_view) is not None:
+        async_add_entities(
+            EcovacsVoiceCallSwitch(device, live_view) for device, _ in controller.extras
+        )
     async_add_extra_entities(
         controller,
         async_add_entities,
@@ -234,3 +245,39 @@ class EcovacsDoNotDisturbSwitch(EcovacsExtraEntity, SwitchEntity):
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Turn the entity off."""
         await self._async_enable(0)
+
+
+class EcovacsVoiceCallSwitch(EcovacsLiveViewEntity, SwitchEntity):
+    """Sound of the live view, also without the microphone of the browser."""
+
+    def __init__(self, device: Device, live_view: LiveViewRuntime) -> None:
+        """Initialize entity."""
+        super().__init__(device, live_view, "voice_call")
+
+    @property
+    @override
+    def available(self) -> bool:
+        """Return if the video is open: the call belongs to it."""
+        return super().available and self._live_view.is_streaming(self.did)
+
+    @property
+    @override
+    def is_on(self) -> bool:
+        """Return if the call runs."""
+        session = self._live_view.answered_session(self.did)
+        return session is not None and session.calling
+
+    @override
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        """Start the call."""
+        if (session := self._live_view.answered_session(self.did)) is None:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="live_view_closed"
+            )
+        await session.async_call()
+
+    @override
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        """End the call."""
+        if session := self._live_view.answered_session(self.did):
+            await session.async_hang_up()
