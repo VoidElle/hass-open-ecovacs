@@ -18,6 +18,13 @@ Last update: 2026-12-27, version `2026.12.3.15`.
 
 Work that touches several areas: start with the agent of the main one and read the rules of the others.
 
+## Where it stopped (2026-12-27)
+
+- `2026.12.3.15` is pushed. When this was written the owner's Home Assistant did not run it yet: he updates and restarts it himself. After that the switch "Chiamata vocale" has to be gone and the microphone button of the video still has to start the call.
+- His dashboard is not in this repo. It now has the drive buttons under the video and explanatory texts above unclear controls. Those texts describe how such robots usually work, they were not checked against the T50, and the pages were not seen rendered.
+- The drive buttons are enabled by default only for new installations: Home Assistant keeps the state of entities it already knows. The owner's were enabled by hand.
+- Debug logging of `deebot_client` was on in his Home Assistant. That log holds ids of the robot and the account, a hash of the video PIN and temporary AWS credentials: never share or commit it, and remind him to turn it off.
+
 ## Open points
 
 In the order that makes most sense:
@@ -36,6 +43,7 @@ In the order that makes most sense:
 
 **Partly tried on the real robot:**
 - **Driving** (`drive.py`): forward was tried on the real robot. Outside the station `stop` works, a press moves it about 25 cm. From the station the stop was lost while it was leaving: it went on for another metre and stopped by itself after about 4 s. Since 2026.12.3.14 the stop is repeated until `onWorkState` no longer says `moving`, and `onChargeState` `isCharging` 0 ends the docked state, which `deebot-client` ignores. Seen on the robot: it now stops 53 cm away and shows idle. Not tried: backward and turns.
+- **Sensors of the running job**: cleaning and mop wash progress advance on the robot, the drying value was always 0. "Rooms left" was only seen in a cleaning of one room: check it with several.
 
 **Live view** (`live_view_webrtc.py`): the browser connects to the robot itself. The owner tried it on the real robot with 2026.12.3.9, also over 4G: the video works with much less delay than the MJPEG camera it replaced, which is removed since 2026.12.3.10. Open:
 - **Sound of the robot is not heard** on the phone, not important to the owner. The other direction works: the microphone button starts the voice call (`setAudioCallState`), the robot confirms it and plays the voice. The speaker icon is shown, so an audio track arrives. Not checked yet, in this order: (1) the phone: muted again after the video restarts, silent mode, sound on the earpiece; (2) Home Assistant opened over plain HTTP in the companion app: the app then sends the microphone in a second WebRTC session, and here a second session replaces the one of the video, so nobody plays the sound. The fix would be to serve two; (3) the robot sends nothing. For (3) set `custom_components.ecovacs.live_view_webrtc` to debug: it logs kind, direction and port 0 of each media of offer and answer. Ask the owner whether he uses the app or a browser, HTTPS or not, and whether the picture freezes while he talks.
