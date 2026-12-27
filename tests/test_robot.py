@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock, patch
 
 from aiortc import RTCPeerConnection, RTCSessionDescription
 from av import VideoFrame
+from deebot_client.events import AvailabilityEvent
 import pytest
 
 from custom_components.ecovacs import live_view
@@ -17,7 +18,7 @@ from custom_components.ecovacs.diagnostics import async_get_config_entry_diagnos
 from custom_components.ecovacs.live_view import LiveViewManager
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.requirements import RequirementsNotFound
 
@@ -460,6 +461,182 @@ async def test_video_offer() -> None:
     assert "H264/90000" in sdp
     assert "a=ssrc:" in sdp
     assert live_view._frame_to_jpeg(VideoFrame(64, 48)).startswith(b"\xff\xd8")
+
+
+AUTO = ("clean_V2", {"act": "start", "content": {"type": "auto"}})
+RESUME = ("clean_V2", {"act": "resume", "content": {}})
+
+
+def work_state(
+    state: str = "cleaning",
+    kind: str | None = "freeClean",
+    paused: int = 0,
+    station: str = "idle",
+) -> dict:
+    """Return the data of an onWorkState message."""
+    robot_state = {"state": state, "trigger": "app"}
+    if kind:
+        robot_state["cleanState"] = {"cid": "122", "type": kind}
+    return {
+        "paused": paused,
+        "robotState": robot_state,
+        "stationState": {"state": station, "trigger": "app"},
+    }
+
+
+async def vacuum(hass: HomeAssistant, service: str, **data: object) -> None:
+    """Call a service of the vacuum."""
+    await hass.services.async_call(
+        "vacuum",
+        service,
+        {"entity_id": entity(hass, "vacuum", "vacuum"), **data},
+        blocking=True,
+    )
+
+
+async def push(
+    hass: HomeAssistant, mqtt: AsyncMock, robot: FakeRobot, name: str, data: object
+) -> None:
+    """Send a message of the robot and wait for it."""
+    robot.push(mqtt, name, data)
+    for _ in range(5):
+        await hass.async_block_till_done()
+
+
+async def clean_room(hass: HomeAssistant) -> None:
+    """Clean a room."""
+    await vacuum(hass, "send_command", command="spot_area", params={"rooms": [5]})
+
+
+async def assert_start_refused(hass: HomeAssistant, robot: FakeRobot) -> None:
+    """Start sends nothing and says why."""
+    sent = len(robot.sent)
+    with pytest.raises(ServiceValidationError) as error:
+        await vacuum(hass, "start")
+    assert error.value.translation_key == "room_cleaning_running"
+    assert len(robot.sent) == sent
+
+
+@pytest.mark.parametrize("station", [None, "washing", "idle"])
+async def test_start_during_rooms(
+    hass: HomeAssistant, mqtt: AsyncMock, robot: FakeRobot, station: str | None
+) -> None:
+    """Start does not replace a room cleaning with one of the whole home."""
+    await clean_room(hass)
+    if station:
+        data = work_state(station=station)
+        await push(hass, mqtt, robot, "onWorkState", data)
+    await assert_start_refused(hass, robot)
+
+
+async def test_start_during_rooms_from_the_app(
+    hass: HomeAssistant, mqtt: AsyncMock, robot: FakeRobot
+) -> None:
+    """Malformed messages change nothing."""
+    await push(hass, mqtt, robot, "onWorkState", work_state())
+    for data in (None, [], {}, {"robotState": "cleaning"}):
+        await push(hass, mqtt, robot, "onWorkState", data)
+    await assert_start_refused(hass, robot)
+
+
+@pytest.mark.parametrize("docked", [False, True])
+async def test_resume_rooms(
+    hass: HomeAssistant, mqtt: AsyncMock, robot: FakeRobot, docked: bool
+) -> None:
+    """A paused room cleaning is resumed, also after another state."""
+    await clean_room(hass)
+    await push(hass, mqtt, robot, "onWorkState", work_state(paused=1))
+    if docked:
+        await push(hass, mqtt, robot, "onChargeState", {"isCharging": 1})
+        assert value(hass, "vacuum", "vacuum") == "docked"
+    await vacuum(hass, "start")
+    assert robot.sent[-1] == RESUME
+
+
+@pytest.mark.parametrize(
+    "end",
+    [
+        work_state("idle", None),
+        work_state(kind="auto"),
+        "stop",
+        "return_to_base",
+        "offline",
+    ],
+)
+async def test_start_after_rooms(
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    mqtt: AsyncMock,
+    robot: FakeRobot,
+    end: dict | str,
+) -> None:
+    """Start cleans the whole home once the room cleaning is over."""
+    await clean_room(hass)
+    await push(hass, mqtt, robot, "onWorkState", work_state())
+    if end == "offline":
+        events = entry.runtime_data.devices[0].events
+        for available in (False, True):
+            events.notify(AvailabilityEvent(available=available))
+            await hass.async_block_till_done()
+    elif isinstance(end, str):
+        await vacuum(hass, end)
+    else:
+        await push(hass, mqtt, robot, "onWorkState", end)
+    await vacuum(hass, "start")
+    assert robot.sent[-1] == AUTO
+
+
+async def test_refused_stop_keeps_rooms(
+    hass: HomeAssistant, mqtt: AsyncMock, robot: FakeRobot
+) -> None:
+    """A stop the robot refuses ends nothing."""
+    await clean_room(hass)
+    robot.rejected["clean_V2"] = (20011, "unknown type")
+    await vacuum(hass, "stop")
+    await assert_start_refused(hass, robot)
+
+
+async def test_idle_right_after_the_command(
+    hass: HomeAssistant, mqtt: AsyncMock, robot: FakeRobot
+) -> None:
+    """A late idle message does not allow to replace the new room cleaning."""
+    await clean_room(hass)
+    await push(hass, mqtt, robot, "onWorkState", work_state("idle", None))
+    await assert_start_refused(hass, robot)
+
+
+async def test_unconfirmed_rooms_expire(
+    hass: HomeAssistant, mqtt: AsyncMock, robot: FakeRobot
+) -> None:
+    """A robot without onWorkState can be started again."""
+    with patch("custom_components.ecovacs.extras._ROOM_JOB_CONFIRM_TIMEOUT", 0):
+        await clean_room(hass)
+    await vacuum(hass, "start")
+    assert robot.sent[-1] == AUTO
+
+
+@pytest.mark.usefixtures("mqtt")
+async def test_clean_area(hass: HomeAssistant, robot: FakeRobot) -> None:
+    """Areas of Home Assistant are cleaned as rooms."""
+    entity_id = entity(hass, "vacuum", "vacuum")
+    component = hass.data["entity_components"]["vacuum"]
+    component.get_entity(entity_id)._maps = {
+        "100": SimpleNamespace(id="100", using=True, name="map")
+    }
+    er.async_get(hass).async_update_entity_options(
+        entity_id,
+        "vacuum",
+        {
+            "area_mapping": {"kitchen": ["100_5", "100_6"]},
+            "last_seen_segments": [],
+        },
+    )
+    await vacuum(hass, "clean_area", cleaning_area_id=["kitchen"])
+    assert robot.sent[-1] == (
+        "clean_V2",
+        {"act": "start", "content": {"type": "freeClean", "value": "1,5;1,6"}},
+    )
+    await assert_start_refused(hass, robot)
 
 
 def test_translations() -> None:

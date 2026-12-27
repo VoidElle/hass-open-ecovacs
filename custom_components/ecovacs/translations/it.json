@@ -375,6 +375,9 @@
         },
         "command_rejected": {
             "message": "Il robot ha rifiutato il comando {command}: {message} (codice {code})"
+        },
+        "room_cleaning_running": {
+            "message": "È già in corso la pulizia di alcune stanze. Fermala prima di pulire tutta la casa"
         }
     },
     "options": {

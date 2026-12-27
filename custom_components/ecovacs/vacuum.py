@@ -1,10 +1,11 @@
 """Support for Ecovacs Ecovacs Vacuums."""
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 import logging
 from typing import TYPE_CHECKING, Any, override
 
-from deebot_client.capabilities import Capabilities, DeviceType
+from deebot_client.capabilities import Capabilities
+from deebot_client.command import Command
 from deebot_client.device import Device
 from deebot_client.events import (
     CachedMapInfoEvent,
@@ -29,10 +30,11 @@ from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import slugify
 
-from .commands import async_execute, free_clean_rooms, needs_free_clean
+from .commands import RawCommand, async_execute, free_clean_rooms, needs_free_clean
 from .const import DOMAIN
 from .controller import EcovacsConfigEntry
 from .entity import EcovacsEntity, EcovacsLegacyEntity
+from .extras import DeviceExtras
 from .util import get_name_key
 
 _LOGGER = logging.getLogger(__name__)
@@ -50,9 +52,7 @@ async def async_setup_entry(
 
     controller = config_entry.runtime_data
     vacuums: list[EcovacsVacuum | EcovacsLegacyVacuum] = [
-        EcovacsVacuum(device)
-        for device in controller.devices
-        if device.capabilities.device_type is DeviceType.VACUUM
+        EcovacsVacuum(device, extras) for device, extras in controller.extras
     ]
     vacuums.extend(
         [EcovacsLegacyVacuum(device) for device in controller.legacy_devices]
@@ -233,9 +233,10 @@ class EcovacsVacuum(
         key="vacuum", translation_key="vacuum", name=None
     )
 
-    def __init__(self, device: Device) -> None:
+    def __init__(self, device: Device, extras: DeviceExtras) -> None:
         """Initialize the vacuum."""
         super().__init__(device, device.capabilities)
+        self._extras = extras
 
         self._room_event: RoomsEvent | None = None
         self._maps: dict[str, Map] = {}
@@ -329,12 +330,12 @@ class EcovacsVacuum(
     @override
     async def async_return_to_base(self, **kwargs: Any) -> None:
         """Set the vacuum cleaner to return to the dock."""
-        await self._device.execute_command(self._capability.charge.execute())
+        await self._end_job(self._capability.charge.execute())
 
     @override
     async def async_stop(self, **kwargs: Any) -> None:
         """Stop the vacuum cleaner."""
-        await self._clean_command(CleanAction.STOP)
+        await self._end_job(self._capability.clean.action.command(CleanAction.STOP))
 
     @override
     async def async_pause(self) -> None:
@@ -344,7 +345,32 @@ class EcovacsVacuum(
     @override
     async def async_start(self) -> None:
         """Start the vacuum cleaner."""
-        await self._clean_command(CleanAction.START)
+        if not self._extras.room_job:
+            await self._clean_command(CleanAction.START)
+            return
+
+        # A start would replace the room cleaning with one of the whole home
+        state = self._device.events.get_last_event(StateEvent)
+        if not self._extras.room_job_paused and (
+            state is None or state.state != State.PAUSED
+        ):
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="room_cleaning_running",
+            )
+        # deebot-client would turn its resume into a start if a later message
+        # replaced the paused state
+        await async_execute(
+            self._device, RawCommand("clean_V2", {"act": "resume", "content": {}})
+        )
+
+    async def _end_job(self, command: Command) -> None:
+        """Execute a command that ends a room cleaning."""
+        response = await self._device.execute_command(command)
+        if response.get("ret") == "ok" and (
+            response.get("resp", {}).get("body", {}).get("code", 0) == 0
+        ):
+            self._extras.async_forget_room_job()
 
     async def _clean_command(self, action: CleanAction) -> None:
         await self._device.execute_command(
@@ -395,7 +421,7 @@ class EcovacsVacuum(
                     rooms = rooms.split(",")
                 elif not isinstance(rooms, (list, tuple)):
                     rooms = [rooms]
-                await async_execute(self._device, free_clean_rooms(rooms))
+                await self._clean_rooms(rooms)
             elif command == "spot_area":
                 await self._device.execute_command(
                     self._capability.clean.action.area(
@@ -416,6 +442,11 @@ class EcovacsVacuum(
             await self._device.execute_command(
                 self._capability.custom.set(command, params)
             )
+
+    async def _clean_rooms(self, rooms: Sequence[float | str]) -> None:
+        """Clean rooms with freeClean."""
+        await async_execute(self._device, free_clean_rooms(rooms))
+        self._extras.async_room_job_sent()
 
     async def async_raw_get_positions(
         self,
@@ -538,7 +569,7 @@ class EcovacsVacuum(
             assert self._capability.clean.action.area is not None
 
         if needs_free_clean(self._device):
-            await async_execute(self._device, free_clean_rooms(valid_room_ids))
+            await self._clean_rooms(valid_room_ids)
             return
 
         await self._device.execute_command(

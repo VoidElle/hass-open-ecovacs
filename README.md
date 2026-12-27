@@ -13,6 +13,9 @@ entities, dashboards and automations stay as they are.
 - **Cleaning single rooms** with the T50 PRO OMNI Gen3 (class `npwtuz`), also
   through the `vacuum.clean_area` action. A command the robot refuses is shown
   as an error.
+  While such a cleaning runs, start does not replace it with one of the whole
+  home: it shows an error, or resumes it if paused (not yet verified on a
+  real robot).
 - **Settings that only the app had**: cleaning speed, mop wash temperature,
   drying duration, edge mopping, obstacle sensitivity, do not disturb, voice
   assistant and automatic firmware update. Entities only appear for what the

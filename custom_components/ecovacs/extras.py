@@ -5,6 +5,8 @@ entity, which is added when the answer arrives, so a robot that is offline
 does not delay Home Assistant. Values are kept up to date with the messages
 the robot sends on its own (``onWashInfo`` for ``getWashInfo``).
 
+The messages also tell when a room cleaning is running (``onWorkState``).
+
 The payloads were collected by ha-ecovacs-t90s (Apache License 2.0, see
 NOTICE) from deebot-client issues #555, #2027 and #2028.
 """
@@ -31,6 +33,9 @@ _LOGGER = logging.getLogger(__name__)
 # comes back online is asked immediately.
 _PROBE_DELAYS = (0, 60, 300, 1800, 3600, 3600, 3600)
 _STATION_REFRESH_DELAY = 5
+# How long an accepted room cleaning counts as running without an onWorkState
+# that confirms it. Not for ever: a robot may never send one.
+_ROOM_JOB_CONFIRM_TIMEOUT = 60
 
 # Station codes that are no error. 314 ("silver ion module not installed") is
 # always listed by stations that do not have this optional module.
@@ -109,6 +114,9 @@ class DeviceExtras:
         self._on_supported: dict[Setting, list[CALLBACK_TYPE]] = {}
         self._back_online = asyncio.Event()
         self._refresh_station = asyncio.Event()
+        self.room_job_paused = False
+        self._room_job_reported = False
+        self._room_job_expected_until = 0.0
         self._follow_messages()
 
     def _follow_messages(self) -> None:
@@ -134,18 +142,64 @@ class DeviceExtras:
 
         self._device._handle_message = handle  # type: ignore[method-assign]  # noqa: SLF001
 
+    @property
+    def room_job(self) -> bool:
+        """Return if a room or zone cleaning is running or paused."""
+        return (
+            self._room_job_reported
+            or self._hass.loop.time() < self._room_job_expected_until
+        )
+
+    @callback
+    def async_room_job_sent(self) -> None:
+        """Note that the robot accepted a room cleaning."""
+        self.room_job_paused = False
+        self._room_job_expected_until = self._hass.loop.time() + (
+            _ROOM_JOB_CONFIRM_TIMEOUT
+        )
+
+    @callback
+    def async_forget_room_job(self) -> None:
+        """Forget the room cleaning."""
+        self.room_job_paused = self._room_job_reported = False
+        self._room_job_expected_until = 0.0
+
+    @callback
+    def _follow_room_job(self, data: Any) -> None:
+        """Take the job of an onWorkState message."""
+        if not isinstance(data, Mapping):
+            return
+        if not isinstance(robot := data.get("robotState"), Mapping):
+            return
+        clean = robot.get("cleanState")
+        kind = clean.get("type") if isinstance(clean, Mapping) else None
+        if kind == "freeClean" and robot.get("state") == "cleaning":
+            self._room_job_reported = True
+            self.room_job_paused = data.get("paused") == 1
+            self._room_job_expected_until = 0.0
+        elif kind not in (None, "freeClean"):
+            self.async_forget_room_job()
+        else:
+            # Keeps the expected job: right after the command the robot may
+            # still report that it is idle
+            self._room_job_reported = self.room_job_paused = False
+
     @callback
     def _handle_message(self, name: str, payload: Any) -> None:
         """Take the values of a message of the robot."""
         key = name.removeprefix("on").removesuffix("_V2").lower()
-        if not name.startswith("on") or (setting := _BY_MESSAGE.get(key)) is None:
+        setting = _BY_MESSAGE.get(key) if name.startswith("on") else None
+        if setting is None and name != "onWorkState":
             return
         if isinstance(payload, (bytes, bytearray, str)):
             payload = json.loads(payload)
         if isinstance(payload, Mapping) and isinstance(
             body := payload.get("body"), Mapping
         ):
-            self._update(setting, body.get("data"))
+            if setting is None:
+                self._follow_room_job(body.get("data"))
+            else:
+                self._update(setting, body.get("data"))
 
     @callback
     def _update(self, setting: Setting, data: Any) -> None:
@@ -205,6 +259,8 @@ class DeviceExtras:
             if event.available:
                 if self._unknown and not self._was_available:
                     self._back_online.set()
+            else:
+                self.async_forget_room_job()
             self._was_available = event.available
 
         async def on_state(_: StateEvent | StationEvent) -> None:
