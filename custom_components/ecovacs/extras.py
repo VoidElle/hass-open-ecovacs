@@ -20,6 +20,8 @@ from typing import Any
 
 from deebot_client.device import Device
 from deebot_client.events import AvailabilityEvent, StateEvent, StationEvent
+from deebot_client.events.station import State as StationState
+from deebot_client.models import State
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
@@ -144,6 +146,8 @@ class DeviceExtras:
         self._on_supported: dict[Setting, list[CALLBACK_TYPE]] = {}
         self._back_online = asyncio.Event()
         self._refresh_station = asyncio.Event()
+        # Driven with the move command
+        self.moving = False
         self.room_job_paused = False
         self._room_job_reported = False
         self._room_job_expected_until = 0.0
@@ -201,6 +205,7 @@ class DeviceExtras:
             return
         if not isinstance(robot := data.get("robotState"), Mapping):
             return
+        self.moving = robot.get("state") == "moving"
         clean = robot.get("cleanState")
         kind = clean.get("type") if isinstance(clean, Mapping) else None
         if kind == "freeClean" and robot.get("state") == "cleaning":
@@ -215,19 +220,44 @@ class DeviceExtras:
             self._room_job_reported = self.room_job_paused = False
 
     @callback
+    def _follow_charger(self, data: Any) -> None:
+        """Notice that the robot left its station without a job.
+
+        deebot-client ignores it, and its event bus even turns idle into docked
+        as long as the last state is docked.
+        """
+        if not isinstance(data, Mapping) or data.get("isCharging") != 0:
+            return
+        events = self._device.events
+        state = events.get_last_event(StateEvent)
+        station = events.get_last_event(StationEvent)
+        if (
+            state is None
+            or state.state != State.DOCKED
+            or (station and station.state != StationState.IDLE)
+        ):
+            return
+        events._event_processing_dict[StateEvent].last_event = None  # noqa: SLF001
+        events.notify(StateEvent(State.IDLE))
+
+    @callback
     def _handle_message(self, name: str, payload: Any) -> None:
         """Take the values of a message of the robot."""
         key = name.removeprefix("on").removesuffix("_V2").lower()
         setting = _BY_MESSAGE.get(key) if name.startswith("on") else None
-        if setting is None and name != "onWorkState":
+        follow = {
+            "onWorkState": self._follow_room_job,
+            "onChargeState": self._follow_charger,
+        }.get(name)
+        if setting is None and follow is None:
             return
         if isinstance(payload, (bytes, bytearray, str)):
             payload = json.loads(payload)
         if isinstance(payload, Mapping) and isinstance(
             body := payload.get("body"), Mapping
         ):
-            if setting is None:
-                self._follow_room_job(body.get("data"))
+            if follow is not None:
+                follow(body.get("data"))
             else:
                 self._update(setting, body.get("data"))
 

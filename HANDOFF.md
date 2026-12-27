@@ -2,7 +2,7 @@
 
 State of the project for whoever continues it, a person or a coding agent. Read it before you start and update it in the same commit as your change.
 
-Last update: 2026-12-27, version `2026.12.3.13`.
+Last update: 2026-12-27, version `2026.12.3.14`.
 
 ## In short
 
@@ -35,7 +35,7 @@ In the order that makes most sense:
 11. The app does not use Kinesis for the video, but its own signalling through MQTT (`iceStart.call`, `iceOffer`, `iceCandidate`, `iceStop.call`), with STUN and TURN servers and a data channel. A possible way if Kinesis fails, or to get TURN.
 
 **Written, only tested with a simulated robot. The entities are disabled by default until they worked on the real one:**
-- **Driving** (`drive.py`): find out whether a move is a step or lasts until `stop`, whether `stop` stops it, and what state the robot reports after it left the station. `deebot-client` turns idle into docked if the last state was docked, so the turns, backward and stop may stay refused outside the station. The planned fix is to use the distance from the station (sensor `station_distance`, unit not verified).
+- **Driving** (`drive.py`): forward was tried on the real robot. Outside the station `stop` works, a press moves it about 25 cm. From the station the stop was lost while it was leaving: it went on for another metre and stopped by itself after about 4 s. Since 2026.12.3.14 the stop is repeated until `onWorkState` no longer says `moving`, and `onChargeState` `isCharging` 0 ends the docked state, which `deebot-client` ignores. Both only tested with the simulated robot. Not tried at all: backward and turns.
 
 **Live view** (`live_view_webrtc.py`): the browser connects to the robot itself. The owner tried it on the real robot with 2026.12.3.9, also over 4G: the video works with much less delay than the MJPEG camera it replaced, which is removed since 2026.12.3.10. Open:
 - **Sound and microphone**: since 2026.12.3.11 the "voice call" of the app is started, since 2026.12.3.12 only when the viewer turns the microphone or the switch `voice_call` on. Not tried on the robot yet. Before that there was no sound. Sound and the microphone button exist only in the more-info dialog (dashboard cards are always muted), the button also needs HTTPS and the preview feature "Two-way audio". If it still fails there, enable debug logging: `live_view_webrtc` logs the kind, direction and port 0 of each media of offer and answer, which shows what the robot agrees to send and receive.

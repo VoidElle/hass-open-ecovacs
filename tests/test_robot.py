@@ -1008,6 +1008,7 @@ async def driving(
     with (
         patch.object(drive, "_MOVE_SECONDS", 0.05),
         patch.object(drive, "_STOP_RETRY_DELAYS", (0, 0, 0)),
+        patch.object(drive, "_LEAVE_STOP_SECONDS", 0.05),
     ):
         yield device
 
@@ -1099,6 +1100,66 @@ async def test_docked(hass: HomeAssistant, robot: FakeRobot, driving: Device) ->
     # Allowed while our move is pending
     await press(hass, "move_stop")
     assert moves(robot) == ["forward", "stop"]
+
+
+@pytest.mark.parametrize("stop_by_hand", [False, True])
+async def test_leave_station(
+    hass: HomeAssistant,
+    mqtt: AsyncMock,
+    robot: FakeRobot,
+    driving: Device,
+    stop_by_hand: bool,
+) -> None:
+    """The stop is repeated: one is lost while the robot leaves its station."""
+    driving.events.notify(StateEvent(State.DOCKED))
+    await hass.async_block_till_done()
+    await press(hass, "move_forward")
+    robot.push(mqtt, "onWorkState", work_state("moving", None))
+    robot.push(mqtt, "onChargeState", {"isCharging": 0, "mode": "slot"})
+    if stop_by_hand:
+        await press(hass, "move_stop")
+    await asyncio.sleep(0.23)
+    assert value(hass, "vacuum", "vacuum") == "idle"
+    count = moves(robot).count("stop")
+    assert count >= 3
+    robot.push(mqtt, "onWorkState", work_state("idle", None))
+    await asyncio.sleep(0.15)
+    assert moves(robot).count("stop") <= count + 1
+    assert value(hass, "vacuum", "vacuum") == "idle"
+
+    # Outside of the station it turns, with one stop
+    robot.sent.clear()
+    await press(hass, "turn_left")
+    robot.push(mqtt, "onWorkState", work_state("moving", None))
+    await asyncio.sleep(0.2)
+    assert moves(robot) == ["SpinLeft", "stop"]
+
+
+@pytest.mark.parametrize(
+    ("before", "station", "charging", "after"),
+    [
+        (State.DOCKED, StationState.WASHING_MOP, 0, "docked"),
+        (State.DOCKED, StationState.IDLE, 2, "docked"),
+        (State.CLEANING, StationState.IDLE, 0, "cleaning"),
+        (State.DOCKED, StationState.IDLE, 0, "idle"),
+    ],
+)
+async def test_off_the_charger(
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    mqtt: AsyncMock,
+    robot: FakeRobot,
+    before: State,
+    station: StationState,
+    charging: int,
+    after: str,
+) -> None:
+    """A robot that left its station without a job is not docked."""
+    events = entry.runtime_data.devices[0].events
+    events.notify(StationEvent(station))
+    events.notify(StateEvent(before))
+    await push(hass, mqtt, robot, "onChargeState", {"isCharging": charging})
+    assert value(hass, "vacuum", "vacuum") == after
 
 
 @pytest.mark.parametrize("state", [State.CLEANING, State.RETURNING, None])

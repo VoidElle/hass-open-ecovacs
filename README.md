@@ -26,9 +26,10 @@ entities, dashboards and automations stay as they are.
   for the rooms left, and one for the firmware of the station.
 - **Buttons** to stop washing or drying the mop.
 - **Drive** (experimental, disabled by default): buttons for short moves, each
-  followed by an automatic stop. Not tried on a real robot yet: enable them only
-  while you stand next to the robot, away from stairs. If Home Assistant or the
-  network fails after a move, no stop is sent.
+  followed by an automatic stop. Only forward was tried on a real robot: about
+  25 cm per press, but up to one and a half metres when it leaves the station.
+  Use them only while you stand next to the robot, away from stairs. If Home
+  Assistant or the network fails after a move, no stop is sent.
 - **Distance from station**: a diagnostic sensor, disabled by default.
 - **Errors of the station**, such as a full dirty water tank, and error
   descriptions in Italian.

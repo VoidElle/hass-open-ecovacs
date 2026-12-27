@@ -46,7 +46,7 @@ Send with `RawCommand` through `async_execute(device, command)`. It raises a tra
 | Stop washing / drying the mop | `stationAction {"act":4,"type":4}` / `{"act":4,"type":2}` | |
 | Clean a rectangle | `freeClean` with value `3,null,<x1>,<y1>,<x2>,<y2>`, can be joined with rooms by `;` | From a T90S, not implemented |
 | Start a scenario | `clean_V2 {"act":"start","content":{"type":"qcClean","value":"<id>"}}`, list with `getQuickCommand {"type":"1,2"}` | From a T90S, not implemented. The list is `[{"mid": …, "array": […]}]`; **the fields of a saved scenario are not known**, so read them from a robot that has one first |
-| Drive | `move {"act":"forward"\|"backward"\|"SpinLeft"\|"SpinRight"\|"stop"}` | Answers `ok`. **Even `stop` made the docked robot leave its station**. Buttons in `drive.py`, not tried on the robot |
+| Drive | `move {"act":"forward"\|"backward"\|"SpinLeft"\|"SpinRight"\|"stop"}` | Answers `ok`. **Even `stop` made the docked robot leave its station**. Without a stop a move lasts about 4 s. A stop sent while the robot leaves the station is lost. Buttons in `drive.py` |
 
 `freeClean` has no number of passes. The robot probably uses its own clean count setting (not verified).
 

@@ -54,4 +54,4 @@ The app only has sound after "Voice call" is pressed. It then sends `setAudioCal
 To see what the robot agrees to, enable debug logging: offer and answer are summed up per media (kind, direction, port 0).
 
 ### Driving
-The buttons are in `drive.py`, see `robot`. Nobody knows yet whether one `move` is a step or lasts until `stop`, nor whether `stop` stops it. Test only with the owner next to the robot, away from stairs.
+The buttons are in `drive.py`, see `robot`. Without a `stop` a `move` lasts about 4 s, and a `stop` sent while the robot leaves its station is lost. Test only with the owner next to the robot, away from stairs.
