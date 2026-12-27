@@ -14,3 +14,25 @@ clean_zone:
       example: "[[-1500, 200, 500, 1800]]"
       selector:
         object:
+go_to_point:
+  target:
+    entity:
+      domain: vacuum
+      integration: ecovacs
+  fields:
+    x:
+      required: true
+      example: -1500
+      selector:
+        number:
+          min: -1000000
+          max: 1000000
+          mode: box
+    y:
+      required: true
+      example: 200
+      selector:
+        number:
+          min: -1000000
+          max: 1000000
+          mode: box

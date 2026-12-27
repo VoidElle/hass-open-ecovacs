@@ -17,12 +17,14 @@ class EcovacsService(StrEnum):
 
     RAW_GET_POSITIONS = "raw_get_positions"
     CLEAN_ZONE = "clean_zone"
+    GO_TO_POINT = "go_to_point"
 
 
-# x1, y1, x2, y2 in map coordinates
-_ZONE = vol.ExactSequence(
-    [vol.All(vol.Coerce(float), vol.Range(-1_000_000, 1_000_000), vol.Coerce(int))] * 4
+_COORDINATE = vol.All(
+    vol.Coerce(float), vol.Range(-1_000_000, 1_000_000), vol.Coerce(int)
 )
+# x1, y1, x2, y2 in map coordinates
+_ZONE = vol.ExactSequence([_COORDINATE] * 4)
 
 
 @callback
@@ -46,4 +48,12 @@ def async_setup_services(hass: HomeAssistant) -> None:
         entity_domain=VACUUM_DOMAIN,
         schema={vol.Required("zones"): vol.All(cv.ensure_list, vol.Length(1), [_ZONE])},
         func="async_clean_zone",
+    )
+    service.async_register_platform_entity_service(
+        hass,
+        DOMAIN,
+        EcovacsService.GO_TO_POINT,
+        entity_domain=VACUUM_DOMAIN,
+        schema={vol.Required("x"): _COORDINATE, vol.Required("y"): _COORDINATE},
+        func="async_go_to_point",
     )

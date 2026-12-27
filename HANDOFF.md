@@ -2,7 +2,7 @@
 
 State of the project for whoever continues it, a person or a coding agent. Read it before you start and update it in the same commit as your change.
 
-Last update: 2026-12-27, version `2026.12.3.18`.
+Last update: 2026-12-27, version `2026.12.3.19`.
 
 ## In short
 
@@ -20,12 +20,13 @@ Work that touches several areas: start with the agent of the main one and read t
 
 ## Where it stopped (2026-12-27)
 
-- The owner's Home Assistant runs `2026.12.3.16` (read on 2026-12-27); he updates and restarts it himself. To check there, since `2026.12.3.15`: the switch "Chiamata vocale" has to be gone and the microphone button of the video still has to start the call. `2026.12.3.16` (zone cleaning, last cleaning map, position sensors, app key read from `deebot-client`, fix for selects that sent back old values) is installed, its new functions were not tried.
-- `2026.12.3.17` adds the settings captured from the app (features 9, 10, 12-14, 17, 23-27, 29, 30 of [APP_FEATURES.md](APP_FEATURES.md)). Tested only against the simulated robot. To check on the robot, with the owner: that each get command is answered (diagnostics, `no_answer`), that the inferred meanings match the app (`getWashInfo` of the T50 does report `wiseMode` and `dryMop`), and whether a change in the app is pushed. `select.wash_temperature` kept its id but is now the washing method with other options: no automation or script uses it, a card of his dashboard still calls it "Temperatura acqua".
+- The owner's Home Assistant runs `2026.12.3.17` (since about 20:41 on 2026-12-27); he updates and restarts it himself. All its new entities appeared with values that match the robot. Only read: no setting was changed from Home Assistant yet. To check there, since `2026.12.3.15`: the switch "Chiamata vocale" has to be gone and the microphone button of the video still has to start the call. Zone cleaning, last cleaning map and position sensors of `2026.12.3.16` were not tried.
+- `2026.12.3.17` added the settings captured from the app (features 9, 10, 12-14, 17, 23-27, 29, 30 of [APP_FEATURES.md](APP_FEATURES.md)). Still to check with the owner: that changing them works and whether a change in the app is pushed. `select.wash_temperature` kept its id but is now the washing method with other options: no automation or script uses it, a card of his dashboard still calls it "Temperatura acqua".
 - `2026.12.3.18` fixes an entity that stayed away when the robot pushed only some values before its first answer, and removes the serial number of the station from the diagnostics. Pushed, not installed.
+- `2026.12.3.19` adds video quality, video light, recording reminder, `ecovacs.go_to_point` and a patrol button (features 31-33, 35, 36), and follows the robot state "video". Pushed, not installed, nothing tried from Home Assistant. To try with the owner next to the robot: the three selects (also with no video open, and whether the quality changes our live view), then point, patrol, pause, stop, return to base. Start on a paused point or patrol is refused: no resume command is known.
 - His dashboard is not in this repo. It now has the drive buttons under the video and explanatory texts above unclear controls. Those texts describe how such robots usually work, they were not checked against the T50, and the pages were not seen rendered.
 - The drive buttons are enabled by default only for new installations: Home Assistant keeps the state of entities it already knows. The owner's were enabled by hand.
-- Debug logging of `deebot_client` was on in his Home Assistant; on 2026-12-27 the level of the integration was back to warning. The debug log holds ids of the robot and the account, a hash of the video PIN and temporary AWS credentials: never share or commit it.
+- Debug logging of `deebot_client` was still **on** on 2026-12-27 at 20:42 (an earlier note said it was off: the warning level seen was the one of the integration `ecovacs`, not of the library). Remind the owner to turn it off. The debug log holds ids of the robot and the account, a hash of the video PIN and temporary AWS credentials: never share or commit it.
 
 ## Open points
 
@@ -39,8 +40,8 @@ In the order that makes most sense:
 4. **Map of the last cleaning**, built in 2026.12.3.16 as an image from `CleanLogEvent.image_url`, not tried. Not known: whether the T50 returns a URL, on which host (only `ecouser.net` and `ecovacs.com` are accepted, others are logged at debug), and whether the download needs authentication (none is sent).
 5. **Current room sensor**: works on the robot (it followed a cleaning of one room and the way back). `deebot-client` PR #2118 would return the outlines, then `rooms.py` can go.
 6. Optional: furniture and carpets on the map, a local fallback through Matter. The position sensors are built in 2026.12.3.16, not tried (unit mm assumed).
-7. Commands not known yet: pets and stain detection (the robot reports the settings), the video light (`videoMode` values unknown).
-8. Seen from the app in the debug log of `deebot_client` (2026-12-27), not used here. Answers of the T50 (set commands of the fill light and off-peak charging were seen later and are built, see above): `getFillLight` `{"level":1,"videoMode":2,"workMode":1}` (light of the camera), `getVideoRemind` `{"state":3,"supports":"1,2,3"}` (probably the announcement when the video opens), `getChargeTime` `{"enable":0,"start":"22:0","end":"8:0"}` (off-peak charging), `getNextSched` (a list, empty so far: the fields of an entry are not known). To learn a set command: change the setting in the app and search the log for its name.
+7. Commands not known yet: pets and stain detection (the robot reports the settings), resuming a paused go to point or patrol.
+8. Seen from the app, not used here: `getNextSched` (a list, empty so far: the fields of an entry are not known), `getMapPoint` `{"mid": <map id>}` (saved points; meaning of their `status` not known). To learn a set command: change the setting in the app and search the log for its name. Possible bug, not reproduced: the app sent `setAutoEmpty` `frequency` "manual", unknown to `deebot-client`.
 9. The app does not use Kinesis for the video, but its own signalling through MQTT (`iceStart.call`, `iceOffer`, `iceCandidate`, `iceStop.call`), with STUN and TURN servers and a data channel. A possible way if Kinesis fails, or to get TURN.
 
 **Partly tried on the real robot:**

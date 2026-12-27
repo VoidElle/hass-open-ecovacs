@@ -58,6 +58,9 @@
             "move_stop": {
                 "name": "Ferma movimento"
             },
+            "patrol": {
+                "name": "Perlustrazione"
+            },
             "relocate": {
                 "name": "Trasferire"
             },
@@ -231,6 +234,29 @@
                 "state": {
                     "high": "Alta",
                     "standard": "Standard"
+                }
+            },
+            "video_light": {
+                "name": "Luce supplementare video",
+                "state": {
+                    "auto": "Automatica",
+                    "off": "Disattivata",
+                    "on": "Sempre accesa"
+                }
+            },
+            "video_quality": {
+                "name": "Qualità video",
+                "state": {
+                    "hd": "HD",
+                    "sd": "SD"
+                }
+            },
+            "video_reminder": {
+                "name": "Promemoria registrazione video",
+                "state": {
+                    "both": "Vocale e luminoso",
+                    "light": "Luminoso",
+                    "voice": "Vocale"
                 }
             },
             "wash_method": {
@@ -480,6 +506,9 @@
         },
         "room_cleaning_running": {
             "message": "È già in corso la pulizia di alcune stanze. Fermala prima di pulire tutta la casa"
+        },
+        "video_job_paused": {
+            "message": "L'arrivo a comando o la perlustrazione è in pausa e non si può riprendere da Home Assistant. Fermalo prima"
         }
     },
     "options": {
@@ -506,6 +535,20 @@
                 }
             },
             "name": "Pulisci zona"
+        },
+        "go_to_point": {
+            "description": "Muove il robot verso un punto della mappa. Non provato da Home Assistant.",
+            "fields": {
+                "x": {
+                    "description": "Coordinata orizzontale della mappa.",
+                    "name": "X"
+                },
+                "y": {
+                    "description": "Coordinata verticale della mappa.",
+                    "name": "Y"
+                }
+            },
+            "name": "Vai a un punto"
         }
     }
 }

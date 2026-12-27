@@ -123,6 +123,9 @@ class Driver:
             self._extras.room_job and not self._extras.room_job_paused
         ):
             key = "drive_robot_busy"
+        elif event.state == State.IDLE and self._extras.video_job:
+            # Going to a point or patrolling, shown as idle
+            key = "drive_robot_busy"
         elif event.state == State.DOCKED:
             if direction is not Direction.FORWARD:
                 key = "drive_robot_docked"

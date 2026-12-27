@@ -47,11 +47,17 @@ Send with `RawCommand` through `async_execute(device, command)`. It raises a tra
 | Stop washing / drying the mop | `stationAction {"act":4,"type":4}` / `{"act":4,"type":2}` | |
 | Clean a rectangle | `freeClean` with value `3,null,<x1>,<y1>,<x2>,<y2>`, can be joined with rooms by `;` | From a T90S. Action `ecovacs.clean_zone`. **Not verified** on `npwtuz`, nor against the map |
 | Start a scenario | `clean_V2 {"act":"start","content":{"type":"qcClean","value":"<id>"}}`, list with `getQuickCommand {"type":"1,2"}` | From a T90S, not implemented. The list is `[{"mid": …, "array": […]}]`; **the fields of a saved scenario are not known**, so read them from a robot that has one first |
+| Go to a point | `clean_V2 {"act":"start","content":{"type":"mapPoint","value":"X,Y"},"router":"plan"}` | Seen from the app with a point of `getMapPoint`. Action `ecovacs.go_to_point`, **not tried** |
+| Patrol | `clean_V2 {"act":"start","content":{"type":"patrol","value":"","count":"","donotClean":"","total":""},"router":"plan","mode":"","bdTaskID":"<ms + 3 chars>"}` | Button `patrol`, **not tried** |
+| Pause / stop of both | `clean_V2 {"act":"pause"\|"stop","content":{"type":""},"router":"plan","mode":""}` | The app sent empty content fields; we send only `type`, **not verified**. No resume command known |
 | Drive | `move {"act":"forward"\|"backward"\|"SpinLeft"\|"SpinRight"\|"stop"}` | Answers `ok`. **Even `stop` made the docked robot leave its station**. Without a stop a move lasts about 4 s. A stop sent while the robot leaves the station is lost. Buttons in `drive.py` |
 
 `freeClean` has no number of passes. The robot probably uses its own clean count setting (not verified).
 
 Codes: `0` ok, `20003` command not supported, `20011` unknown type, `20012` value out of range (meaning from `deebot-client`).
+
+### State "video"
+During go to point and patrol `onWorkState` has `robotState.state` `video` and `videoState.type` `mappointing` or `patrolling`, which `deebot-client` does not handle. `DeviceExtras` reports idle or paused (`video_job`), and idle again when the robot says so afterwards. Other `videoState` types are ignored. While `video_job`: vacuum pause and stop send the commands above, return to base stops first as the app does, start on a paused job is refused, driving is refused unless paused.
 
 ### Start during a room cleaning
 `start` with type `auto` replaces a running room cleaning with one of the whole home, and the robot shows `docked` while it washes the mop for that job. So `DeviceExtras` follows `onWorkState` (`cleanState.type` `freeClean`) and `vacuum.start` then raises `room_cleaning_running`, or sends `resume` if paused. An accepted room command counts for 60 s without a message, and an `idle` in that time is ignored as it may be late. Forgotten on another job, on idle, on stop, on return to base and offline. Verified on `npwtuz`, also that `start` is refused during the mop wash.
@@ -63,21 +69,23 @@ Codes: `0` ok, `20003` command not supported, `20011` unknown type, `20012` valu
 | Constant | Get / set | Values |
 |----------|-----------|--------|
 | `CLEANING_SPEED` | `get/setCustomAreaMode` | `sweepMode` 0 standard, 1 deep, 2 quick |
-| `WASH_INFO` | `get/setWashInfo` | `mode` washing method 0 eco, 1 standard, 2 deep; `wiseMode` 1 per room, 0 by `interval` 10/15/25 (the T50 reports `wiseMode`; another robot `roomwise`); `dryMop` run without water. All inferred. Always send `interval` back |
+| `WASH_INFO` | `get/setWashInfo` | `mode` washing method 0 eco, 1 standard, 2 deep; `wiseMode` 1 per room, 0 by `interval` 10/15/25 (the T50 reports `wiseMode`; another robot `roomwise`); `dryMop` run without water. Confirmed by the order of the app's requests. Always send `interval` back |
 | `DRYING_DURATION` | `get/setDryingDuration` | `duration` 120, 180, 240 minutes |
 | `MOP_EXTENSION` | `get/setMopExpandState` | `enable`, `level` 1 standard, 0 extreme |
 | `OBSTACLE_SENSITIVITY` | `get/setTrueDetect` | `level` 1 standard, 0 high; keep `enable` |
 | `DO_NOT_DISTURB` | `get/setBlock` | `enable`, `start`, `end` as `22:0` |
 | `CHARGE_TIME` | `get/setChargeTime` | energy saving charging: `enable`, `start`, `end` (the app sent `22:0` and `22:00`) |
-| `FILL_LIGHT` | `get/setFillLight` | `workMode` 0/1 night vision light (inferred), send `level` and `videoMode` back. `videoMode`: values unknown, not built |
-| `AUTO_EMPTY` | `get/setAutoEmpty` | only `intensity` 1 standard, 0 silent (inferred), send `enable` and `frequency` back. `frequency` `auto` standard, `smart` high frequency, handled by `deebot-client` |
+| `FILL_LIGHT` | `get/setFillLight` | `workMode` 0/1 night vision light (inferred), `videoMode` video light 0 off, 1 on, 2 automatic; send the other two fields back |
+| `VIDEO_STATS` | `get/setVideoStats` | `definition` 0 HD, 1 SD; also `onLineUsers`. Answer without an open video not verified |
+| `VIDEO_REMIND` | `get/setVideoRemind` | recording reminder `state` 1 voice, 2 light, 3 both |
+| `AUTO_EMPTY` | `get/setAutoEmpty` | only `intensity` 1 standard, 0 silent, send `enable` and `frequency` back. `frequency` `auto` standard, `smart` high frequency, handled by `deebot-client` |
 | `SWITCH_STATES` | `get/setSwitchState` | get `{"funcs": [name]}`, answer and set `{name: 0/1}`: `floorDirectionClean`, `extremePassage`, `carpetCleaningFirst`, `carpetCleaningFine`, `ultrasonicRecognizeLevel`. One setting per name |
 | `STATION_STATE` | `getStationState` | `content.error` list, read only |
 | `WORK_PROGRESS` | `getWorkProgressReport` | `clean`, `wash` in percent, pushed every second while washing. `dry` stays 0 also while drying, so it has no sensor |
 | `STATION_INFO` | `getStationInfo` | `wkVer` firmware of the station, `model` |
 | `JOB_ROOMS` | `getCleanDataUpdate_V3` | `content`: a room per pass with `id`, `type` 1, `status` 1 waiting, 2 running, 3 done (seen with a job of one room) |
 
-The get commands above `DO_NOT_DISTURB` and the last four of the table are answered by the T50. Those of `SWITCH_STATES`, `FILL_LIGHT`, `CHARGE_TIME` and `AUTO_EMPTY` were seen from the app; no entity of them ran on the robot yet. `getCfState` is inferred from the pushed `onCfState`.
+The get commands above `DO_NOT_DISTURB` and the last four of the table are answered by the T50. Those of `SWITCH_STATES`, `FILL_LIGHT`, `CHARGE_TIME` and `AUTO_EMPTY` are too: the entities of 2026.12.3.17 show the robot's values. No setting was changed from Home Assistant yet. `getCfState` is answered by the T50 (`enable`, `error`, `state`), as are all five `getSwitchState` names and `getVideoRemind`.
 
 How it works:
 - `async_start` probes every setting in a background task and retries what got no answer. An entity is only added once the robot answered, through `async_when_supported`.

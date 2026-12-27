@@ -65,6 +65,9 @@
             "move_stop": {
                 "name": "Stop moving"
             },
+            "patrol": {
+                "name": "Patrol"
+            },
             "relocate": {
                 "name": "Relocate"
             },
@@ -272,6 +275,29 @@
                 "state": {
                     "high": "High",
                     "standard": "Standard"
+                }
+            },
+            "video_light": {
+                "name": "Video light",
+                "state": {
+                    "auto": "Automatic",
+                    "off": "Off",
+                    "on": "Always on"
+                }
+            },
+            "video_quality": {
+                "name": "Video quality",
+                "state": {
+                    "hd": "HD",
+                    "sd": "SD"
+                }
+            },
+            "video_reminder": {
+                "name": "Recording reminder",
+                "state": {
+                    "both": "Voice and light",
+                    "light": "Light",
+                    "voice": "Voice"
                 }
             },
             "wash_method": {
@@ -611,6 +637,9 @@
         },
         "vacuum_send_command_params_required": {
             "message": "Params are required for the command: {command}"
+        },
+        "video_job_paused": {
+            "message": "Going to a point or patrol is paused and cannot be resumed from Home Assistant. Stop it first"
         }
     },
     "options": {
@@ -645,6 +674,20 @@
                 }
             },
             "name": "Clean zone"
+        },
+        "go_to_point": {
+            "description": "Moves the robot to a point of the map. Not tried from Home Assistant.",
+            "fields": {
+                "x": {
+                    "description": "Horizontal map coordinate.",
+                    "name": "X"
+                },
+                "y": {
+                    "description": "Vertical map coordinate.",
+                    "name": "Y"
+                }
+            },
+            "name": "Go to point"
         },
         "raw_get_positions": {
             "description": "Retrieves a raw response containing the positions of the chargers and the device itself.",

@@ -59,6 +59,8 @@ class FakeRobot:
             "FillLight": {"level": 1, "videoMode": 2, "workMode": 0},
             "AutoEmpty": {"enable": 1, "frequency": "auto", "intensity": 1},
             "ChargeTime": {"enable": 0, "start": "22:0", "end": "8:0"},
+            "VideoStats": {"definition": 0, "onLineUsers": 1},
+            "VideoRemind": {"state": 3, "supports": "1,2,3"},
             # Not every name the integration asks for
             "CfState": {"enable": 0, "error": [0], "state": 0},
             "SwitchState": {

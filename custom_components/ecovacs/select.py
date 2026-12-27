@@ -29,8 +29,11 @@ from .extras import (
     AUTO_EMPTY,
     CLEANING_SPEED,
     DRYING_DURATION,
+    FILL_LIGHT,
     MOP_EXTENSION,
     OBSTACLE_SENSITIVITY,
+    VIDEO_REMIND,
+    VIDEO_STATS,
     WASH_INFO,
     Setting,
 )
@@ -103,6 +106,8 @@ class EcovacsExtraSelectEntityDescription(SelectEntityDescription):
     values: Mapping[str, Mapping[str, int]]
     # Values to send back unchanged, if the robot reported them
     keep: tuple[str, ...] = ()
+    # The entity needs the robot to report this value
+    field: str | None = None
     # Brings the values of the robot into the form of ``values``
     read_fn: Callable[[Mapping[str, Any]], Mapping[str, Any]] = lambda data: data
 
@@ -118,8 +123,7 @@ EXTRA_ENTITY_DESCRIPTIONS = (
         key="cleaning_speed",
         translation_key="cleaning_speed",
     ),
-    # The washing method, not a temperature. The key is kept for the unique id.
-    # The meaning of the values is inferred
+    # The washing method, not a temperature. The key is kept for the unique id
     EcovacsExtraSelectEntityDescription(
         setting=WASH_INFO,
         values={"eco": {"mode": 0}, "standard": {"mode": 1}, "deep": {"mode": 2}},
@@ -128,7 +132,7 @@ EXTRA_ENTITY_DESCRIPTIONS = (
         key="wash_temperature",
         translation_key="wash_method",
     ),
-    # "wiseMode" 1 for per room is inferred. Another robot reports it as
+    # "wiseMode" 1 is per room. Another robot reports it as
     # "roomwise" (deebot-client issue #555)
     EcovacsExtraSelectEntityDescription(
         setting=WASH_INFO,
@@ -174,13 +178,36 @@ EXTRA_ENTITY_DESCRIPTIONS = (
         key="obstacle_sensitivity",
         translation_key="obstacle_sensitivity",
     ),
-    # The meaning of "intensity" is inferred
     EcovacsExtraSelectEntityDescription(
         setting=AUTO_EMPTY,
         values={"standard": {"intensity": 1}, "silent": {"intensity": 0}},
         keep=("enable", "frequency"),
         key="dust_collection_power",
         translation_key="dust_collection_power",
+    ),
+    EcovacsExtraSelectEntityDescription(
+        setting=VIDEO_STATS,
+        values={"hd": {"definition": 0}, "sd": {"definition": 1}},
+        key="video_quality",
+        translation_key="video_quality",
+    ),
+    EcovacsExtraSelectEntityDescription(
+        setting=FILL_LIGHT,
+        values={
+            "off": {"videoMode": 0},
+            "on": {"videoMode": 1},
+            "auto": {"videoMode": 2},
+        },
+        keep=("level", "workMode"),
+        field="videoMode",
+        key="video_light",
+        translation_key="video_light",
+    ),
+    EcovacsExtraSelectEntityDescription(
+        setting=VIDEO_REMIND,
+        values={"voice": {"state": 1}, "light": {"state": 2}, "both": {"state": 3}},
+        key="video_reminder",
+        translation_key="video_reminder",
     ),
 )
 

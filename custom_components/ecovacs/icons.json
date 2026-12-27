@@ -18,6 +18,9 @@
       "move_stop": {
         "default": "mdi:stop"
       },
+      "patrol": {
+        "default": "mdi:shield-search"
+      },
       "relocate": {
         "default": "mdi:map-marker-question"
       },
@@ -169,6 +172,15 @@
       },
       "obstacle_sensitivity": {
         "default": "mdi:eye-settings"
+      },
+      "video_light": {
+        "default": "mdi:flashlight"
+      },
+      "video_quality": {
+        "default": "mdi:high-definition"
+      },
+      "video_reminder": {
+        "default": "mdi:record-rec"
       },
       "wash_method": {
         "default": "mdi:washing-machine"
@@ -418,6 +430,9 @@
     },
     "raw_get_positions": {
       "service": "mdi:map-marker-radius-outline"
+    },
+    "go_to_point": {
+      "service": "mdi:map-marker"
     }
   }
 }

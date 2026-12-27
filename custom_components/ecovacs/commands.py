@@ -6,6 +6,8 @@ payloads, come from ha-ecovacs-t90s (Apache License 2.0, see NOTICE).
 
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import replace
+import random
+import time
 from typing import Any, override
 
 from deebot_client.authentication import Authenticator
@@ -30,6 +32,9 @@ FREE_CLEAN_ROOM_CLASSES = frozenset({"npwtuz"})
 # Robots that answer "idle" to getCleanInfo_V2 in the middle of a freeClean job
 # and tell their real state with getWorkState: DEEBOT T50 PRO OMNI Gen3
 WORK_STATE_CLASSES = frozenset({"npwtuz"})
+
+# Robots that go to a point and patrol: DEEBOT T50 PRO OMNI Gen3
+VIDEO_JOB_CLASSES = frozenset({"npwtuz"})
 
 _FREE_CLEAN_ROOM = 1
 _FREE_CLEAN_RECTANGLE = 3
@@ -184,6 +189,42 @@ def _free_clean(elements: Iterable[str]) -> RawCommand:
             "act": "start",
             "content": {"type": "freeClean", "value": ";".join(elements)},
         },
+    )
+
+
+def go_to_point(x: int, y: int) -> RawCommand:
+    """Return the command that sends the robot to a point of the map."""
+    return RawCommand(
+        "clean_V2",
+        {
+            "act": "start",
+            "content": {"type": "mapPoint", "value": f"{x},{y}"},
+            "router": "plan",
+        },
+    )
+
+
+def patrol() -> RawCommand:
+    """Return the command that starts a patrol, as the app sends it."""
+    content = dict.fromkeys(("value", "count", "donotClean", "total"), "")
+    return RawCommand(
+        "clean_V2",
+        {
+            "act": "start",
+            "content": {"type": "patrol", **content},
+            "router": "plan",
+            "mode": "",
+            # Milliseconds and three characters
+            "bdTaskID": f"{time.time_ns() // 1_000_000}{random.randrange(1000):03}",
+        },
+    )
+
+
+def video_job_command(act: str) -> RawCommand:
+    """Return the command that pauses or stops go to point and patrol."""
+    return RawCommand(
+        "clean_V2",
+        {"act": act, "content": {"type": ""}, "router": "plan", "mode": ""},
     )
 
 

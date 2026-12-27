@@ -36,6 +36,15 @@ entities, dashboards and automations stay as they are.
   outside of all rooms.
 - **Job**: sensors for the progress of the cleaning and of the mop washing and
   for the rooms left, and one for the firmware of the station.
+- **Video settings** of the app: video quality (HD, SD), video light and
+  recording reminder. Not tried from Home Assistant; the robot was only seen to
+  answer the quality while the video of the app was open.
+- **Go to point and patrol** (T50 only): the action `ecovacs.go_to_point` with
+  `x` and `y` in map coordinates and a patrol button. **Both move the robot**
+  and were not tried from Home Assistant; only points the app itself lists were
+  seen to work. Use them first while you stand next to the robot. Meanwhile the
+  vacuum shows idle or paused. Pause, stop and return to base apply. A paused
+  one cannot be resumed from Home Assistant.
 - **Buttons** to stop washing or drying the mop.
 - **Drive**: buttons for short moves, each
   followed by an automatic stop. Only forward was tried on a real robot: about

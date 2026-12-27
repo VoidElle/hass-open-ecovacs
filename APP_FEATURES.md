@@ -51,7 +51,7 @@ labels. Goal: all of them in Home Assistant.
 38. Movimento (su, destra, giù, sinistra)
 39. Torna alla stazione
 
-## Status (2026-12-27, version 2026.12.3.18)
+## Status (2026-12-27, version 2026.12.3.19)
 
 Checked against the code only, not on the robot. "Seen" = recorded as seen on
 the real T50; "read" = only the read was answered; "built" = made from the app's
@@ -82,24 +82,24 @@ commands, not tried on the robot.
 | 21 | done | station button and stop | no |
 | 22 | done | station button and stop | no |
 | 23 | built | switch and select auto empty, "auto" = Standard, "smart" = Alta frequenza | no |
-| 24 | built, inferred | select (`setAutoEmpty` `intensity`) | no |
-| 25 | built, inferred | switch (`setWashInfo` `dryMop`) | read |
-| 26 | built, inferred | select, unique id still `wash_temperature` | read |
-| 27 | built, inferred | select frequency; `number.mop_wash_interval` stays | read |
+| 24 | built | select (`setAutoEmpty` `intensity`) | no |
+| 25 | built | switch (`setWashInfo` `dryMop`) | read |
+| 26 | built | select, unique id still `wash_temperature` | read |
+| 27 | built | select frequency; `number.mop_wash_interval` stays | read |
 | 28 | done | select drying duration | read |
 | 29 | built | switch and two times (`setChargeTime`) | read |
-| 30 | built, inferred | switch (`setCfState`); read `getCfState` inferred from the pushed `onCfState` | no |
-| 31 | capture | no command found; may be only in the app's own video signalling | no |
-| 32 | capture | `getFillLight`; `setFillLight` exists on another model, payload unknown | read |
-| 33 | capture | `getVideoRemind`; set command not seen | read |
+| 30 | built, meaning inferred | switch (`setCfState`, read with `getCfState`) | read |
+| 31 | built | select video quality (`setVideoStats`), only if `getVideoStats` is answered | read |
+| 32 | built | select video light (`setFillLight` `videoMode`) | read |
+| 33 | built | select recording reminder (`setVideoRemind`) | read |
 | 34 | to build (dashboard) | grab the frame in the browser; the camera snapshot is empty | no |
-| 35 | capture | candidate `clean_V2` `mapPoint` from another model | no |
-| 36 | capture | no command found | no |
+| 35 | built | action `ecovacs.go_to_point` (`clean_V2` `mapPoint`); moves the robot | no |
+| 36 | built | button patrol (`clean_V2` `patrol`); moves the robot | no |
 | 37 | partial | microphone works, sound of the robot not heard | to robot only |
 | 38 | done | drive buttons | forward and stop |
 | 39 | done | vacuum return to base | not recorded |
 
-Totals: 15 done, 12 built, 5 partial, 1 to build, 5 need a capture, 1 not possible (15).
+Totals: 15 done, 17 built, 5 partial, 1 to build, 1 not possible (15).
 
 ## Bugs found by reading the code (none reproduced)
 
@@ -114,23 +114,24 @@ Totals: 15 done, 12 built, 5 partial, 1 to build, 5 need a capture, 1 not possib
 7. Fixed in 2026.12.3.18: a partial push before the first answer kept an entity
    of one value (`run_without_water`) away until a reload.
 8. Fixed in 2026.12.3.18: the diagnostics held the serial number of the station.
+9. Possible, not reproduced: turning automatic emptying on in the app sent
+   `frequency` "manual", which the `Frequency` enum of `deebot-client` does not
+   know.
 
 ## Plan
 
 1. With the owner next to the robot: try return to base, backward and turns.
-2. One capture session by the owner: turn on debug logging of `deebot_client`,
-   change one app setting at a time, search the log for `set` commands, download
-   the diagnostics for the wash settings. The log holds secrets: never share it,
-   turn logging off afterwards.
-3. Try the built settings on the robot (9, 10, 12-14, 17, 23-27, 29).
-4. Find the values of the video light (32).
-5. Photo and controls over the video (34, dashboard), then go to point and
-   patrol (35, 36), which move the robot.
+2. Try the built settings on the robot (9, 10, 12-14, 17, 23-27, 29-33).
+3. With the owner next to the robot: go to point and patrol (35, 36), pause,
+   stop and return to base during them.
+4. Photo over the video (34, dashboard).
 
 ## Captured from the app (2026-12-27, `deebot_client` debug log)
 
 Request data of the app's commands. The mapping to a feature follows the order
-in which the owner toggled them; "inferred" ones need a check.
+in which the owner toggled them; "inferred" ones need a check. For 24-27 and
+31-33 every payload was read again: the order of the app's requests matches the
+order of its options (31-33 confirmed by the owner).
 
 | # | Command | Data |
 |---|---------|------|
@@ -142,25 +143,34 @@ in which the owner toggled them; "inferred" ones need a check.
 | 12 | `setSwitchState` | `carpetCleaningFirst` 0/1 |
 | 13 | `setSwitchState` | `carpetCleaningFine` 0/1 |
 | 14 | `setSwitchState` | `ultrasonicRecognizeLevel` 0/1 |
-| 17 | `setFillLight` | `level`, `videoMode`, `workMode` 0/1; `workMode` probably the night light, `videoMode` the video light (32), inferred |
+| 17 | `setFillLight` | `level`, `videoMode`, `workMode` 0/1; `workMode` probably the night light, `videoMode` the video light (32, confirmed) |
 | 18 | `setMopExpandState` | `enable` 0/1, inferred |
 | 23 | `setAutoEmpty` | `enable`, `frequency` "auto" = Standard, "smart" = Alta frequenza |
-| 24 | `setAutoEmpty` | `intensity` 1 standard, 0 silent, inferred |
-| 25 | `setWashInfo` | `dryMop` 0/1, inferred |
-| 26 | `setWashInfo` | `mode` 0 eco, 1 standard, 2 deep, inferred |
-| 27 | `setWashInfo` | `interval` 10/15/25 with `wiseMode` 0; `wiseMode` 1 = per room, inferred |
+| 24 | `setAutoEmpty` | `intensity` 1 standard, 0 silent |
+| 25 | `setWashInfo` | `dryMop` 0/1; the app sends only the changed field |
+| 26 | `setWashInfo` | `mode` 0 eco, 1 standard, 2 deep; only this field |
+| 27 | `setWashInfo` | `interval` and `wiseMode`: 10/15/25 with `wiseMode` 0; `wiseMode` 1 = per room |
 | 29 | `setChargeTime` | `enable`, `start`, `end` |
-| 30 | `setCfState` | `enable` 0/1; the robot pushes `onCfState` `enable`, `error`, `state` |
+| 30 | `setCfState` | `enable` 0/1; `getCfState` answers and `onCfState` pushes `enable`, `error`, `state` |
+| 31 | `setVideoStats` | `definition` 1 SD, 0 HD; `getVideoStats` and `onVideoStats` also hold `onLineUsers`. Seen with the app's video open |
+| 32 | `setFillLight` | `videoMode` 0 off, 1 always on, 2 automatic, with `level` and `workMode` |
+| 33 | `setVideoRemind` | `state` 1 voice, 2 light, 3 both; `getVideoRemind` also answers `supports` |
+| 35 | `clean_V2` | `act` "start", `content` `type` "mapPoint", `value` "X,Y", `router` "plan". The point sent was one of `getMapPoint` (`mid`); other points not known to be accepted |
+| 36 | `clean_V2` | `content` `type` "patrol", empty `value`, `count`, `donotClean`, `total`; `router` "plan", `mode` "", `bdTaskID` ms timestamp and 3 characters |
 
 Switches are read with `getSwitchState` `{"funcs": [names]}`, answered as
-`{name: value}`. It also knows `autoMop`.
+`{name: value}`; all five names used here are answered. It also knows `autoMop`.
+
+35 and 36 are paused and stopped with `clean_V2` `act` "pause" or "stop", empty
+content fields, `router` "plan", `mode` "". The app then sends `charge` `act`
+"go" to return. Meanwhile `onWorkState` has `robotState` `state` "video" with
+`videoState` `type` "mappointing" or "patrolling". No command to resume was seen.
 
 15: no command seen; the owner thinks it runs on the Ecovacs servers, so it is
 probably not possible from Home Assistant. 1: is the work mode, `setWorkMode` `mode`;
 no `setCleanPreference` was seen.
 
-Not seen: the second switch of 10, and the streaming features 31-33, 35
-and 36.
+Not seen: the second switch of 10.
 
 **Feature 26 shows that `select.wash_temperature` is wrong on the T50**: its
 `mode` is the washing method, not a water temperature.

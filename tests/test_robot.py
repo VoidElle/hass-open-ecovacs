@@ -139,6 +139,20 @@ async def test_rejected_and_offline(hass: HomeAssistant, robot: FakeRobot) -> No
             "silent",
             ("setAutoEmpty", {"enable": 1, "frequency": "auto", "intensity": 0}),
         ),
+        ("video_quality", "hd", "sd", ("setVideoStats", {"definition": 1})),
+        (
+            "video_light",
+            "auto",
+            "off",
+            ("setFillLight", {"level": 1, "workMode": 0, "videoMode": 0}),
+        ),
+        (
+            "video_light",
+            "auto",
+            "on",
+            ("setFillLight", {"level": 1, "workMode": 0, "videoMode": 1}),
+        ),
+        ("video_reminder", "both", "voice", ("setVideoRemind", {"state": 1})),
         (
             "drying_duration",
             "hours_3",
@@ -1487,3 +1501,150 @@ async def test_position(
     await at(PositionType.DEEBOT, 300, -400)
     assert value(hass, "sensor", "position_x") == "300"
     assert value(hass, "sensor", "position_y") == "-400"
+
+
+async def go_to_point(hass: HomeAssistant, **data: object) -> None:
+    """Call the point action."""
+    await hass.services.async_call(
+        "ecovacs",
+        "go_to_point",
+        {"entity_id": entity(hass, "vacuum", "vacuum"), **data},
+        blocking=True,
+    )
+
+
+@pytest.mark.usefixtures("mqtt")
+async def test_go_to_point(hass: HomeAssistant, robot: FakeRobot) -> None:
+    """The robot gets the point as the app sends it."""
+    await go_to_point(hass, x=-1500, y="200.7")
+    assert robot.sent[-1] == (
+        "clean_V2",
+        {
+            "act": "start",
+            "content": {"type": "mapPoint", "value": "-1500,200"},
+            "router": "plan",
+        },
+    )
+
+
+@pytest.mark.usefixtures("mqtt")
+@pytest.mark.parametrize(
+    "data", [{"x": 1}, {"x": "a", "y": 1}, {"x": 1, "y": float("nan")}]
+)
+async def test_wrong_point(hass: HomeAssistant, robot: FakeRobot, data: dict) -> None:
+    """Nothing is sent for what is no point."""
+    sent = len(robot.sent)
+    with pytest.raises(vol.Invalid):
+        await go_to_point(hass, **data)
+    assert len(robot.sent) == sent
+
+
+@pytest.mark.usefixtures("mqtt")
+async def test_patrol(hass: HomeAssistant, robot: FakeRobot) -> None:
+    """The button sends the patrol of the app."""
+    await press(hass, "patrol")
+    name, args = robot.sent[-1]
+    task = args.pop("bdTaskID")
+    assert task.isdigit()
+    assert len(task) == 16
+    assert (name, args) == (
+        "clean_V2",
+        {
+            "act": "start",
+            "content": {
+                "type": "patrol",
+                "value": "",
+                "count": "",
+                "donotClean": "",
+                "total": "",
+            },
+            "router": "plan",
+            "mode": "",
+        },
+    )
+
+
+@pytest.mark.usefixtures("mqtt")
+async def test_refused_point_and_patrol(hass: HomeAssistant, robot: FakeRobot) -> None:
+    """A refusal reaches the user."""
+    robot.rejected["clean_V2"] = (20011, "unknown type")
+    for call in (go_to_point(hass, x=1, y=2), press(hass, "patrol")):
+        with pytest.raises(HomeAssistantError) as error:
+            await call
+        assert error.value.translation_key == "command_rejected"
+
+
+def video_state(kind: str = "patrolling", paused: int = 0) -> dict:
+    """Return the onWorkState of go to point and patrol."""
+    data = work_state("video", None, paused)
+    data["robotState"]["videoState"] = {"type": kind}
+    return data
+
+
+def video_job(act: str) -> tuple:
+    """Return the pause or stop of go to point and patrol."""
+    return (
+        "clean_V2",
+        {"act": act, "content": {"type": ""}, "router": "plan", "mode": ""},
+    )
+
+
+@pytest.mark.parametrize("kind", ["mappointing", "patrolling"])
+async def test_video_states(
+    hass: HomeAssistant, mqtt: AsyncMock, robot: FakeRobot, kind: str
+) -> None:
+    """A robot going to a point or patrolling is not docked."""
+    assert value(hass, "vacuum", "vacuum") == "docked"
+    for data, state in (
+        (video_state(kind), "idle"),
+        (video_state(kind, paused=1), "paused"),
+        (work_state("idle", None), "idle"),
+    ):
+        await push(hass, mqtt, robot, "onWorkState", data)
+        assert value(hass, "vacuum", "vacuum") == state
+    await push(hass, mqtt, robot, "onChargeState", {"isCharging": 1})
+    await push(hass, mqtt, robot, "onWorkState", work_state("idle", None))
+    assert value(hass, "vacuum", "vacuum") == "docked"
+
+
+async def test_video_controls(
+    hass: HomeAssistant, mqtt: AsyncMock, robot: FakeRobot
+) -> None:
+    """Pause, stop and return work, a paused job is not resumed."""
+    await push(hass, mqtt, robot, "onWorkState", video_state())
+    await vacuum(hass, "pause")
+    assert robot.sent[-1] == video_job("pause")
+    await push(hass, mqtt, robot, "onWorkState", video_state(paused=1))
+    sent = len(robot.sent)
+    with pytest.raises(ServiceValidationError) as error:
+        await vacuum(hass, "start")
+    assert error.value.translation_key == "video_job_paused"
+    assert len(robot.sent) == sent
+    await vacuum(hass, "stop")
+    assert robot.sent[-1] == video_job("stop")
+    await vacuum(hass, "return_to_base")
+    assert robot.sent[-2:] == [video_job("stop"), ("charge", {"act": "go"})]
+
+
+async def test_video_job_replaces_rooms(
+    hass: HomeAssistant, mqtt: AsyncMock, robot: FakeRobot
+) -> None:
+    """Start cleans the whole home during a patrol after a room cleaning."""
+    await clean_room(hass)
+    await push(hass, mqtt, robot, "onWorkState", video_state())
+    await vacuum(hass, "start")
+    assert robot.sent[-1] == AUTO
+
+
+async def test_no_driving_during_patrol(
+    hass: HomeAssistant, mqtt: AsyncMock, robot: FakeRobot, driving: Device
+) -> None:
+    """A patrolling robot is not driven, a paused one is."""
+    await push(hass, mqtt, robot, "onWorkState", video_state())
+    with pytest.raises(ServiceValidationError) as error:
+        await press(hass, "move_forward")
+    assert error.value.translation_key == "drive_robot_busy"
+    await push(hass, mqtt, robot, "onWorkState", video_state(paused=1))
+    await press(hass, "move_forward")
+    assert moves(robot) == ["forward"]
+    await hass.async_block_till_done()

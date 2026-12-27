@@ -17,7 +17,7 @@ from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .commands import async_execute, stop_station_action
+from .commands import VIDEO_JOB_CLASSES, async_execute, patrol, stop_station_action
 from .const import SUPPORTED_LIFESPANS, SUPPORTED_STATION_ACTIONS
 from .controller import EcovacsConfigEntry
 from .drive import MOVE_CLASSES, Direction, Driver
@@ -26,6 +26,7 @@ from .entity import (
     EcovacsDescriptionEntity,
     EcovacsEntity,
 )
+from .extras import DeviceExtras
 from .util import get_supported_entities
 
 
@@ -159,6 +160,11 @@ async def async_setup_entry(
                 EcovacsDriveButtonEntity(device, driver, description)
                 for description in DRIVE_ENTITY_DESCRIPTIONS
             )
+    entities.extend(
+        EcovacsPatrolButtonEntity(device, extras)
+        for device, extras in controller.extras
+        if device.device_info["class"] in VIDEO_JOB_CLASSES
+    )
     async_add_entities(entities)
 
 
@@ -246,3 +252,21 @@ class EcovacsDriveButtonEntity(EcovacsDescriptionEntity[None], ButtonEntity):
     async def async_will_remove_from_hass(self) -> None:
         """Do not leave the robot moving. The connection is still up here."""
         await self._driver.async_flush()
+
+
+class EcovacsPatrolButtonEntity(EcovacsEntity[None], ButtonEntity):
+    """Button that starts a patrol, which moves the robot."""
+
+    entity_description = ButtonEntityDescription(key="patrol", translation_key="patrol")
+
+    def __init__(self, device: Device, extras: DeviceExtras) -> None:
+        """Initialize entity."""
+        super().__init__(device, None)
+        self._extras = extras
+
+    @override
+    async def async_press(self) -> None:
+        """Press the button."""
+        await async_execute(self._device, patrol())
+        # It replaces a room cleaning
+        self._extras.async_forget_room_job()

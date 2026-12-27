@@ -43,6 +43,9 @@ _ROOM_JOB_CONFIRM_TIMEOUT = 60
 _JOB_ROOM = 1
 _JOB_ROOM_DONE = 3
 
+# videoState types of go to point and patrol, in the robot state "video"
+_VIDEO_JOBS = frozenset({"mappointing", "patrolling"})
+
 # Station codes that are no error. 314 ("silver ion module not installed") is
 # always listed by stations that do not have this optional module.
 _IGNORED_STATION_CODES = frozenset({0, 100, 314})
@@ -93,16 +96,18 @@ WORK_PROGRESS = Setting("getWorkProgressReport", frozenset({"clean", "wash"}))
 STATION_INFO = Setting("getStationInfo", frozenset({"wkVer"}))
 # Rooms of the running job, no content without one
 JOB_ROOMS = Setting("getCleanDataUpdate_V3", frozenset({"content"}))
-# "workMode" is inferred to be the night vision light, "videoMode" the video light
+# "workMode" is inferred to be the night vision light, "videoMode" is the video light
 FILL_LIGHT = Setting("getFillLight", frozenset({"workMode"}), "setFillLight")
-# Only for "intensity", inferred to be the dust collection power. The rest of
+# Only for "intensity", the dust collection power. The rest of
 # auto empty is handled by deebot-client
 AUTO_EMPTY = Setting("getAutoEmpty", frozenset({"enable", "intensity"}), "setAutoEmpty")
 CHARGE_TIME = Setting(
     "getChargeTime", frozenset({"enable", "start", "end"}), "setChargeTime"
 )
-# The read command is inferred from the pushed onCfState
 CLEANING_SOLUTION = Setting("getCfState", frozenset({"enable"}), "setCfState")
+# Seen while the video of the app was open: maybe not answered without one
+VIDEO_STATS = Setting("getVideoStats", frozenset({"definition"}), "setVideoStats")
+VIDEO_REMIND = Setting("getVideoRemind", frozenset({"state"}), "setVideoRemind")
 # One setting per name, as the robot may answer only some of them
 SWITCH_STATES = {
     name: Setting("getSwitchState", frozenset({name}), "setSwitchState", (name,))
@@ -130,6 +135,8 @@ SETTINGS = (
     AUTO_EMPTY,
     CHARGE_TIME,
     CLEANING_SOLUTION,
+    VIDEO_STATS,
+    VIDEO_REMIND,
     *SWITCH_STATES.values(),
 )
 _BY_MESSAGE: dict[str, list[Setting]] = {}
@@ -188,6 +195,8 @@ class DeviceExtras:
         self._refresh_station = asyncio.Event()
         # Driven with the move command
         self.moving = False
+        # Going to a point or patrolling
+        self.video_job = False
         self.room_job_paused = False
         self._room_job_reported = False
         self._room_job_expected_until = 0.0
@@ -246,6 +255,31 @@ class DeviceExtras:
         if not isinstance(robot := data.get("robotState"), Mapping):
             return
         self.moving = robot.get("state") == "moving"
+        video = robot.get("videoState")
+        if (
+            robot.get("state") == "video"
+            and isinstance(video, Mapping)
+            and video.get("type") in _VIDEO_JOBS
+        ):
+            # deebot-client ignores this state. The robot does not clean
+            self.video_job = True
+            self.async_forget_room_job()
+            self._notify_off_dock(
+                State.PAUSED if data.get("paused") == 1 else State.IDLE
+            )
+            return
+        station = data.get("stationState")
+        if (
+            self.video_job
+            and robot.get("state") == "idle"
+            and data.get("paused") != 1
+            and isinstance(station, Mapping)
+            and station.get("state") == "idle"
+        ):
+            # deebot-client reports no state for this, a paused job would stay.
+            # A docked robot stays docked
+            self._device.events.notify(StateEvent(State.IDLE))
+        self.video_job = False
         clean = robot.get("cleanState")
         kind = clean.get("type") if isinstance(clean, Mapping) else None
         if kind == "freeClean" and robot.get("state") == "cleaning":
@@ -263,8 +297,7 @@ class DeviceExtras:
     def _follow_charger(self, data: Any) -> None:
         """Notice that the robot left its station without a job.
 
-        deebot-client ignores it, and its event bus even turns idle into docked
-        as long as the last state is docked.
+        deebot-client ignores it.
         """
         if not isinstance(data, Mapping) or data.get("isCharging") != 0:
             return
@@ -277,8 +310,20 @@ class DeviceExtras:
             or (station and station.state != StationState.IDLE)
         ):
             return
-        events._event_processing_dict[StateEvent].last_event = None  # noqa: SLF001
-        events.notify(StateEvent(State.IDLE))
+        self._notify_off_dock(State.IDLE)
+
+    @callback
+    def _notify_off_dock(self, state: State) -> None:
+        """Report the state of a robot that is not in its station.
+
+        The event bus of deebot-client turns idle into docked as long as the
+        last state is docked.
+        """
+        events = self._device.events
+        last = events.get_last_event(StateEvent)
+        if state == State.IDLE and last and last.state == State.DOCKED:
+            events._event_processing_dict[StateEvent].last_event = None  # noqa: SLF001
+        events.notify(StateEvent(state))
 
     @callback
     def _handle_message(self, name: str, payload: Any) -> None:
@@ -361,6 +406,7 @@ class DeviceExtras:
                     self._back_online.set()
             else:
                 self.async_forget_room_job()
+                self.video_job = False
             self._was_available = event.available
 
         async def on_state(_: StateEvent | StationEvent) -> None:

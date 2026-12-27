@@ -31,11 +31,14 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import slugify
 
 from .commands import (
+    VIDEO_JOB_CLASSES,
     RawCommand,
     async_execute,
     free_clean_rooms,
     free_clean_zones,
+    go_to_point,
     needs_free_clean,
+    video_job_command,
 )
 from .const import DOMAIN
 from .controller import EcovacsConfigEntry
@@ -215,6 +218,17 @@ class EcovacsLegacyVacuum(EcovacsLegacyEntity, StateVacuumEntity):
             },
         )
 
+    async def async_go_to_point(self, x: int, y: int) -> None:
+        """Go to a point of the map."""
+        raise ServiceValidationError(
+            translation_domain=DOMAIN,
+            translation_key="vacuum_send_command_not_supported",
+            translation_placeholders={
+                "command": "go_to_point",
+                "name": self.device.vacuum.get("nick") or self.device.vacuum["did"],
+            },
+        )
+
 
 _STATE_TO_VACUUM_STATE = {
     State.IDLE: VacuumActivity.IDLE,
@@ -347,27 +361,41 @@ class EcovacsVacuum(
     @override
     async def async_return_to_base(self, **kwargs: Any) -> None:
         """Set the vacuum cleaner to return to the dock."""
+        if self._extras.video_job:
+            # The app stops go to point and patrol before it sends the robot back
+            await async_execute(self._device, video_job_command("stop"))
         await self._end_job(self._capability.charge.execute())
 
     @override
     async def async_stop(self, **kwargs: Any) -> None:
         """Stop the vacuum cleaner."""
+        if self._extras.video_job:
+            await async_execute(self._device, video_job_command("stop"))
+            return
         await self._end_job(self._capability.clean.action.command(CleanAction.STOP))
 
     @override
     async def async_pause(self) -> None:
         """Pause the vacuum cleaner."""
+        if self._extras.video_job:
+            await async_execute(self._device, video_job_command("pause"))
+            return
         await self._clean_command(CleanAction.PAUSE)
 
     @override
     async def async_start(self) -> None:
         """Start the vacuum cleaner."""
+        state = self._device.events.get_last_event(StateEvent)
+        if self._extras.video_job and state and state.state == State.PAUSED:
+            # How to resume is not known, deebot-client would send a guess
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="video_job_paused"
+            )
         if not self._extras.room_job:
             await self._clean_command(CleanAction.START)
             return
 
         # A start would replace the room cleaning with one of the whole home
-        state = self._device.events.get_last_event(StateEvent)
         if not self._extras.room_job_paused and (
             state is None or state.state != State.PAUSED
         ):
@@ -479,6 +507,22 @@ class EcovacsVacuum(
             )
         await async_execute(self._device, free_clean_zones(zones))
         self._extras.async_room_job_sent()
+
+    async def async_go_to_point(self, x: int, y: int) -> None:
+        """Go to a point of the map."""
+        if self._device.device_info["class"] not in VIDEO_JOB_CLASSES:
+            info = self._device.device_info
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="vacuum_send_command_not_supported",
+                translation_placeholders={
+                    "command": "go_to_point",
+                    "name": info.get("nick", info["name"]),
+                },
+            )
+        await async_execute(self._device, go_to_point(x, y))
+        # It replaces a room cleaning
+        self._extras.async_forget_room_job()
 
     async def async_raw_get_positions(
         self,

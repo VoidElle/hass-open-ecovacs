@@ -187,7 +187,6 @@ EXTRA_ENTITY_DESCRIPTIONS = (
         key="night_vision_light",
         translation_key="night_vision_light",
     ),
-    # "dryMop" as the forced run without water is inferred
     EcovacsExtraSwitchEntityDescription(
         setting=WASH_INFO,
         field="dryMop",
