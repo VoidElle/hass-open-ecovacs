@@ -167,6 +167,22 @@ async def test_selects(
 
 
 @pytest.mark.usefixtures("mqtt")
+async def test_select_keeps_fresh_values(hass: HomeAssistant, robot: FakeRobot) -> None:
+    """A value changed without a message is not restored."""
+    robot.settings["getTrueDetect"]["enable"] = 0
+    await hass.services.async_call(
+        "select",
+        "select_option",
+        {
+            "entity_id": entity(hass, "select", "obstacle_sensitivity"),
+            "option": "high",
+        },
+        blocking=True,
+    )
+    assert ("setTrueDetect", {"enable": 0, "level": 0}) in robot.sent
+
+
+@pytest.mark.usefixtures("mqtt")
 async def test_rejected_setting(hass: HomeAssistant, robot: FakeRobot) -> None:
     """A refused setting keeps its value."""
     robot.rejected["setCustomAreaMode"] = (20012, "no")

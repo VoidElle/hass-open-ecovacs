@@ -20,12 +20,14 @@ Work that touches several areas: start with the agent of the main one and read t
 
 ## Where it stopped (2026-12-27)
 
-- `2026.12.3.15` is pushed. When this was written the owner's Home Assistant did not run it yet: he updates and restarts it himself. After that the switch "Chiamata vocale" has to be gone and the microphone button of the video still has to start the call. `2026.12.3.16` (zone cleaning, last cleaning map, position sensors, app key read from `deebot-client`) is only in the working tree: not committed, not installed.
+- `2026.12.3.15` is pushed. When this was written the owner's Home Assistant did not run it yet: he updates and restarts it himself. After that the switch "Chiamata vocale" has to be gone and the microphone button of the video still has to start the call. `2026.12.3.16` (zone cleaning, last cleaning map, position sensors, app key read from `deebot-client`, fix for selects that sent back old values) is pushed, not installed.
 - His dashboard is not in this repo. It now has the drive buttons under the video and explanatory texts above unclear controls. Those texts describe how such robots usually work, they were not checked against the T50, and the pages were not seen rendered.
 - The drive buttons are enabled by default only for new installations: Home Assistant keeps the state of entities it already knows. The owner's were enabled by hand.
 - Debug logging of `deebot_client` was on in his Home Assistant. That log holds ids of the robot and the account, a hash of the video PIN and temporary AWS credentials: never share or commit it, and remind him to turn it off.
 
 ## Open points
+
+Parity with the app, feature by feature, with bugs and plan: [APP_FEATURES.md](APP_FEATURES.md).
 
 In the order that makes most sense:
 

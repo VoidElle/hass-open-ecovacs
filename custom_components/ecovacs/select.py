@@ -328,6 +328,9 @@ class EcovacsExtraSelectEntity(EcovacsExtraEntity, SelectEntity):
     @override
     async def async_select_option(self, option: str) -> None:
         """Change the selected option."""
+        if self.entity_description.keep:
+            # Other entities change these values without the robot telling
+            await self._extras.async_refresh(self.entity_description.setting)
         kept = {
             key: self._data[key]
             for key in self.entity_description.keep
