@@ -169,7 +169,7 @@ async def test_selects(
 @pytest.mark.usefixtures("mqtt")
 async def test_select_keeps_fresh_values(hass: HomeAssistant, robot: FakeRobot) -> None:
     """A value changed without a message is not restored."""
-    robot.settings["getTrueDetect"]["enable"] = 0
+    robot.settings["TrueDetect"]["enable"] = 0
     await hass.services.async_call(
         "select",
         "select_option",
