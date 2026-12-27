@@ -300,6 +300,9 @@
             "network_ssid": {
                 "name": "SSID Wi-Fi"
             },
+            "station_distance": {
+                "name": "Distanza dalla base"
+            },
             "station_error": {
                 "name": "Errore base",
                 "state_attributes": {

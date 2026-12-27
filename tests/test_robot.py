@@ -775,6 +775,7 @@ def test_translations() -> None:
         ("time", "do_not_disturb_start"),
         ("sensor", "station_error"),
         ("sensor", "current_room"),
+        ("sensor", "station_distance"),
     ):
         assert key in english["entity"][platform]
         assert key in italian["entity"][platform]
@@ -936,3 +937,33 @@ async def test_unload_while_moving(
         await press(hass, "move_forward")
         await hass.config_entries.async_unload(entry.entry_id)
     assert moves(robot) == ["forward", "stop"]
+
+
+async def test_station_distance(
+    hass: HomeAssistant, mqtt: AsyncMock, entry: ConfigEntry
+) -> None:
+    """The distance is the one to the nearest station, and disabled by default."""
+    registry = er.async_get(hass)
+    entity_id = entity(hass, "sensor", "station_distance")
+    assert registry.async_get(entity_id).disabled
+    registry.async_update_entity(entity_id, disabled_by=None)
+    await hass.config_entries.async_reload(entry.entry_id)
+    for _ in range(20):
+        await hass.async_block_till_done()
+    events = entry.runtime_data.devices[0].events
+
+    async def distance(*positions: tuple[PositionType, int, int]) -> str:
+        events.notify(PositionsEvent([Position(*p, 0) for p in positions]))
+        await hass.async_block_till_done()
+        return value(hass, "sensor", "station_distance")
+
+    robot_at = PositionType.DEEBOT
+    charger = PositionType.CHARGER
+    assert await distance((robot_at, 0, 0)) == "unknown"
+    far, near = (charger, 3000, 4000), (charger, 300, 400)
+    assert float(await distance((robot_at, 0, 0), far, near)) == 50
+    # A message with only the robot
+    assert float(await distance((robot_at, 300, 1400))) == 100
+    assert float(await distance((robot_at, 300, 400), near)) == 0
+    state = hass.states.get(entity_id)
+    assert state.attributes["unit_of_measurement"] == "cm"

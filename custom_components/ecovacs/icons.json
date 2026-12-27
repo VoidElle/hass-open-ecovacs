@@ -259,6 +259,9 @@
       "network_ssid": {
         "default": "mdi:wifi"
       },
+      "station_distance": {
+        "default": "mdi:map-marker-distance"
+      },
       "station_error": {
         "default": "mdi:alert-circle"
       },

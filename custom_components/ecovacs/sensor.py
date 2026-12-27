@@ -3,6 +3,7 @@
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, fields, replace
 import logging
+import math
 from typing import Any, Self, override
 
 from deebot_client.capabilities import (
@@ -43,6 +44,7 @@ from homeassistant.const import (
     PERCENTAGE,
     EntityCategory,
     UnitOfArea,
+    UnitOfLength,
     UnitOfTime,
 )
 from homeassistant.core import HomeAssistant
@@ -294,6 +296,11 @@ async def async_setup_entry(
         if device.capabilities.device_type is DeviceType.VACUUM
         and device.capabilities.map
     )
+    entities.extend(
+        EcovacsStationDistanceSensor(device, device.capabilities.map)
+        for device in controller.devices
+        if device.capabilities.map
+    )
 
     async_add_entities(entities)
 
@@ -494,6 +501,55 @@ class EcovacsRoomSensor(EcovacsEntity[CapabilityMap], SensorEntity):
         if name != self._attr_native_value:
             self._attr_native_value = name
             self.async_write_ha_state()
+
+
+class EcovacsStationDistanceSensor(EcovacsEntity[CapabilityMap], SensorEntity):
+    """Straight line from the robot to the nearest station."""
+
+    entity_description = SensorEntityDescription(
+        key="station_distance",
+        translation_key="station_distance",
+        device_class=SensorDeviceClass.DISTANCE,
+        # Map coordinates. deebot-client does not name their unit, taken as mm
+        native_unit_of_measurement=UnitOfLength.MILLIMETERS,
+        suggested_unit_of_measurement=UnitOfLength.CENTIMETERS,
+        suggested_display_precision=0,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+    )
+
+    def __init__(self, device: Device, capability: CapabilityMap) -> None:
+        """Initialize entity."""
+        super().__init__(device, capability)
+        self._robot: Position | None = None
+        self._chargers: list[Position] = []
+
+    @override
+    async def async_added_to_hass(self) -> None:
+        """Set up the event listeners now that hass is ready."""
+        await super().async_added_to_hass()
+
+        async def on_positions(event: PositionsEvent) -> None:
+            # A pushed message may hold only the robot, so keep the chargers
+            self._robot = next(
+                (p for p in event.positions if p.type == PositionType.DEEBOT),
+                self._robot,
+            )
+            self._chargers = [
+                p for p in event.positions if p.type == PositionType.CHARGER
+            ] or self._chargers
+            if not self._robot or not self._chargers:
+                return
+            nearest = min(
+                math.dist((self._robot.x, self._robot.y), (p.x, p.y))
+                for p in self._chargers
+            )
+            # Positions arrive often: only write a change of a whole centimetre
+            if (value := round(nearest / 10) * 10) != self._attr_native_value:
+                self._attr_native_value = value
+                self.async_write_ha_state()
+
+        self._subscribe(self._capability.position.event, on_positions)
 
 
 class EcovacsStationErrorSensor(EcovacsExtraEntity, SensorEntity):

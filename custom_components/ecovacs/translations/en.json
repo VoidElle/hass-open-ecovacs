@@ -376,6 +376,9 @@
             "network_ssid": {
                 "name": "Wi-Fi SSID"
             },
+            "station_distance": {
+                "name": "Distance from station"
+            },
             "station_error": {
                 "name": "Station error",
                 "state_attributes": {
