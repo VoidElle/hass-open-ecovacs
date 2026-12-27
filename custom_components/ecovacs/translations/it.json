@@ -49,6 +49,15 @@
             }
         },
         "button": {
+            "move_backward": {
+                "name": "Muovi indietro"
+            },
+            "move_forward": {
+                "name": "Muovi avanti"
+            },
+            "move_stop": {
+                "name": "Ferma movimento"
+            },
             "relocate": {
                 "name": "Trasferire"
             },
@@ -111,6 +120,12 @@
             },
             "station_stop_wash_mop": {
                 "name": "Ferma lavaggio mocio"
+            },
+            "turn_left": {
+                "name": "Gira a sinistra"
+            },
+            "turn_right": {
+                "name": "Gira a destra"
             }
         },
         "camera": {
@@ -378,6 +393,18 @@
         },
         "command_rejected": {
             "message": "Il robot ha rifiutato il comando {command}: {message} (codice {code})"
+        },
+        "drive_robot_busy": {
+            "message": "Il robot sta lavorando. Mettilo in pausa prima di guidarlo"
+        },
+        "drive_robot_docked": {
+            "message": "Il robot è nella stazione: può solo andare avanti"
+        },
+        "drive_state_unknown": {
+            "message": "Lo stato del robot non è ancora noto"
+        },
+        "drive_station_busy": {
+            "message": "La stazione sta lavorando sul robot. Attendi che finisca"
         },
         "room_cleaning_running": {
             "message": "È già in corso la pulizia di alcune stanze. Fermala prima di pulire tutta la casa"

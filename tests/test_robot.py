@@ -2,26 +2,33 @@
 
 import asyncio
 import base64
+from collections.abc import AsyncGenerator
 import json
 import lzma
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 from unittest.mock import AsyncMock, patch
 
 from aiortc import RTCPeerConnection, RTCSessionDescription
 from av import VideoFrame
+from deebot_client.command import Command
+from deebot_client.device import Device
 from deebot_client.events import (
     AvailabilityEvent,
     MapInfoEvent,
     Position,
     PositionsEvent,
     RoomsEvent,
+    StateEvent,
+    StationEvent,
 )
-from deebot_client.models import Room
+from deebot_client.events.station import State as StationState
+from deebot_client.models import Room, State
 from deebot_client.rs.map import PositionType
 import pytest
 
-from custom_components.ecovacs import live_view
+from custom_components.ecovacs import drive, live_view
 from custom_components.ecovacs.camera import EcovacsLiveCamera
 from custom_components.ecovacs.config_flow import EcovacsConfigFlow
 from custom_components.ecovacs.diagnostics import async_get_config_entry_diagnostics
@@ -772,3 +779,160 @@ def test_translations() -> None:
         assert key in english["entity"][platform]
         assert key in italian["entity"][platform]
     assert EcovacsConfigFlow.async_get_options_flow
+
+
+MOVES = ("move_forward", "move_backward", "turn_left", "turn_right", "move_stop")
+
+
+def moves(robot: FakeRobot) -> list[str]:
+    """Return the moves the robot received."""
+    return [args["act"] for name, args in robot.sent if name == "move"]
+
+
+async def press(hass: HomeAssistant, key: str) -> None:
+    """Press a button."""
+    await hass.services.async_call(
+        "button", "press", {"entity_id": entity(hass, "button", key)}, blocking=True
+    )
+
+
+@pytest.fixture
+async def driving(
+    hass: HomeAssistant, mqtt: AsyncMock, entry: ConfigEntry, robot: FakeRobot
+) -> AsyncGenerator[Device]:
+    """Enable the drive buttons and return the paused robot."""
+    registry = er.async_get(hass)
+    for key in MOVES:
+        registry.async_update_entity(entity(hass, "button", key), disabled_by=None)
+    await hass.config_entries.async_reload(entry.entry_id)
+    for _ in range(20):
+        await hass.async_block_till_done()
+    device = entry.runtime_data.devices[0]
+    device.events.notify(StateEvent(State.PAUSED))
+    robot.sent.clear()
+    with (
+        patch.object(drive, "_MOVE_SECONDS", 0.05),
+        patch.object(drive, "_STOP_RETRY_DELAYS", (0, 0, 0)),
+    ):
+        yield device
+
+
+@pytest.mark.usefixtures("mqtt")
+async def test_drive_buttons_disabled(hass: HomeAssistant) -> None:
+    """The drive buttons have to be enabled by the user."""
+    for key in MOVES:
+        entity_id = entity(hass, "button", key)
+        assert er.async_get(hass).async_get(entity_id).disabled
+        assert hass.states.get(entity_id) is None
+
+
+@pytest.mark.usefixtures("driving")
+@pytest.mark.parametrize(
+    ("keys", "sent"),
+    [
+        (["move_forward"], ["forward", "stop"]),
+        (["turn_left", "turn_right"], ["SpinLeft", "SpinRight", "stop"]),
+        (["move_backward", "move_stop"], ["backward", "stop"]),
+    ],
+)
+async def test_move(
+    hass: HomeAssistant, robot: FakeRobot, keys: list[str], sent: list[str]
+) -> None:
+    """Every move is followed by one stop."""
+    for key in keys:
+        await press(hass, key)
+    assert moves(robot) == sent[: len(keys)]
+    await hass.async_block_till_done()
+    assert moves(robot) == sent
+
+
+@pytest.mark.usefixtures("driving")
+async def test_move_without_answer(hass: HomeAssistant, robot: FakeRobot) -> None:
+    """The robot may have got a move it did not answer."""
+    robot.online = False
+    with pytest.raises(HomeAssistantError):
+        await press(hass, "move_forward")
+    await hass.async_block_till_done()
+    assert moves(robot) == ["forward"] + ["stop"] * 4
+
+
+@pytest.mark.usefixtures("driving")
+async def test_refused_move(hass: HomeAssistant, robot: FakeRobot) -> None:
+    """A refused move needs no stop."""
+    robot.rejected["move"] = (20011, "unknown type")
+    with pytest.raises(HomeAssistantError):
+        await press(hass, "move_forward")
+    await hass.async_block_till_done()
+    assert moves(robot) == ["forward"]
+
+
+@pytest.mark.usefixtures("driving")
+async def test_failed_stop_is_retried(hass: HomeAssistant, robot: FakeRobot) -> None:
+    """A stop that fails is sent again."""
+    answer = robot.answer
+    failures = 2
+
+    async def flaky(command: Command, *args: Any) -> dict[str, Any]:
+        nonlocal failures
+        response = await answer(command, *args)
+        if command._args == {"act": "stop"} and failures:
+            failures -= 1
+            return {"ret": "fail"}
+        return response
+
+    robot.answer = flaky
+    await press(hass, "move_forward")
+    await hass.async_block_till_done()
+    assert moves(robot) == ["forward", "stop", "stop", "stop"]
+
+
+async def test_docked(hass: HomeAssistant, robot: FakeRobot, driving: Device) -> None:
+    """In its station the robot can only move forward, if the station is idle."""
+    driving.events.notify(StateEvent(State.DOCKED))
+    for key in ("move_backward", "turn_left", "turn_right", "move_stop"):
+        with pytest.raises(ServiceValidationError) as error:
+            await press(hass, key)
+        assert error.value.translation_key == "drive_robot_docked"
+    driving.events.notify(StationEvent(StationState.WASHING_MOP))
+    with pytest.raises(ServiceValidationError) as error:
+        await press(hass, "move_forward")
+    assert error.value.translation_key == "drive_station_busy"
+    assert not moves(robot)
+
+    driving.events.notify(StationEvent(StationState.IDLE))
+    await press(hass, "move_forward")
+    # Allowed while our move is pending
+    await press(hass, "move_stop")
+    assert moves(robot) == ["forward", "stop"]
+
+
+@pytest.mark.parametrize("state", [State.CLEANING, State.RETURNING, None])
+async def test_no_driving_while_busy(
+    hass: HomeAssistant,
+    mqtt: AsyncMock,
+    robot: FakeRobot,
+    driving: Device,
+    state: State | None,
+) -> None:
+    """A working robot is not driven, also while docked for a room cleaning."""
+    if state:
+        driving.events.notify(StateEvent(state))
+    else:
+        driving.events.notify(StateEvent(State.DOCKED))
+        await push(hass, mqtt, robot, "onWorkState", work_state())
+    for key in ("move_forward", "move_stop"):
+        with pytest.raises(ServiceValidationError) as error:
+            await press(hass, key)
+        assert error.value.translation_key == "drive_robot_busy"
+    assert not moves(robot)
+
+
+@pytest.mark.usefixtures("driving")
+async def test_unload_while_moving(
+    hass: HomeAssistant, robot: FakeRobot, entry: ConfigEntry
+) -> None:
+    """A pending stop is sent when the integration is unloaded."""
+    with patch.object(drive, "_MOVE_SECONDS", 60):
+        await press(hass, "move_forward")
+        await hass.config_entries.async_unload(entry.entry_id)
+    assert moves(robot) == ["forward", "stop"]

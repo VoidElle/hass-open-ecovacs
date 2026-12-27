@@ -56,6 +56,15 @@
             }
         },
         "button": {
+            "move_backward": {
+                "name": "Move backward"
+            },
+            "move_forward": {
+                "name": "Move forward"
+            },
+            "move_stop": {
+                "name": "Stop moving"
+            },
             "relocate": {
                 "name": "Relocate"
             },
@@ -145,6 +154,12 @@
             },
             "station_stop_wash_mop": {
                 "name": "Stop washing mop"
+            },
+            "turn_left": {
+                "name": "Turn left"
+            },
+            "turn_right": {
+                "name": "Turn right"
             }
         },
         "camera": {
@@ -491,6 +506,18 @@
         },
         "device_verification_required": {
             "message": "Device verification required"
+        },
+        "drive_robot_busy": {
+            "message": "The robot is working. Pause it before driving it"
+        },
+        "drive_robot_docked": {
+            "message": "The robot is in its station: it can only move forward"
+        },
+        "drive_state_unknown": {
+            "message": "The state of the robot is not known yet"
+        },
+        "drive_station_busy": {
+            "message": "The station is working on the robot. Wait until it is done"
         },
         "invalid_auth": {
             "message": "Invalid credentials"

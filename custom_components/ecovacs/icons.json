@@ -9,6 +9,15 @@
       }
     },
     "button": {
+      "move_backward": {
+        "default": "mdi:arrow-down-bold"
+      },
+      "move_forward": {
+        "default": "mdi:arrow-up-bold"
+      },
+      "move_stop": {
+        "default": "mdi:stop"
+      },
       "relocate": {
         "default": "mdi:map-marker-question"
       },
@@ -98,6 +107,12 @@
       },
       "station_stop_wash_mop": {
         "default": "mdi:water-off"
+      },
+      "turn_left": {
+        "default": "mdi:rotate-left"
+      },
+      "turn_right": {
+        "default": "mdi:rotate-right"
       }
     },
     "camera": {

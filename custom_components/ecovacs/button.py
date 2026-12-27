@@ -9,6 +9,7 @@ from deebot_client.capabilities import (
     CapabilityLifeSpan,
 )
 from deebot_client.commands import StationAction
+from deebot_client.device import Device
 from deebot_client.events import LifeSpan
 
 from homeassistant.components.button import ButtonEntity, ButtonEntityDescription
@@ -19,6 +20,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from .commands import async_execute, stop_station_action
 from .const import SUPPORTED_LIFESPANS, SUPPORTED_STATION_ACTIONS
 from .controller import EcovacsConfigEntry
+from .drive import MOVE_CLASSES, Direction, Driver
 from .entity import (
     EcovacsCapabilityEntityDescription,
     EcovacsDescriptionEntity,
@@ -49,6 +51,13 @@ class EcovacsStationActionButtonEntityDescription(ButtonEntityDescription):
     action: StationAction
 
 
+@dataclass(kw_only=True, frozen=True)
+class EcovacsDriveButtonEntityDescription(ButtonEntityDescription):
+    """Ecovacs drive button entity description."""
+
+    direction: Direction
+
+
 ENTITY_DESCRIPTIONS: tuple[EcovacsButtonEntityDescription, ...] = (
     EcovacsButtonEntityDescription(
         capability_fn=lambda caps: caps.map.relocation if caps.map else None,
@@ -76,6 +85,24 @@ STATION_STOP_ENTITY_DESCRIPTIONS = tuple(
         translation_key=f"station_stop_{action.name.lower()}",
     )
     for action in (StationAction.WASH_MOP, StationAction.DRY_MOP)
+)
+
+
+DRIVE_ENTITY_DESCRIPTIONS = tuple(
+    EcovacsDriveButtonEntityDescription(
+        direction=direction,
+        key=key,
+        translation_key=key,
+        # Not tried on a real robot yet
+        entity_registry_enabled_default=False,
+    )
+    for key, direction in (
+        ("move_forward", Direction.FORWARD),
+        ("move_backward", Direction.BACKWARD),
+        ("turn_left", Direction.LEFT),
+        ("turn_right", Direction.RIGHT),
+        ("move_stop", Direction.STOP),
+    )
 )
 
 
@@ -127,6 +154,13 @@ async def async_setup_entry(
         for description in STATION_STOP_ENTITY_DESCRIPTIONS
         if description.action in device.capabilities.station.action.types
     )
+    for device, extras in controller.extras:
+        if device.device_info["class"] in MOVE_CLASSES:
+            driver = Driver(hass, config_entry, device, extras)
+            entities.extend(
+                EcovacsDriveButtonEntity(device, driver, description)
+                for description in DRIVE_ENTITY_DESCRIPTIONS
+            )
     async_add_entities(entities)
 
 
@@ -185,3 +219,32 @@ class EcovacsStationStopButtonEntity(EcovacsStationActionButtonEntity):
         await async_execute(
             self._device, stop_station_action(self.entity_description.action)
         )
+
+
+class EcovacsDriveButtonEntity(EcovacsDescriptionEntity[None], ButtonEntity):
+    """Button that moves the robot a little."""
+
+    entity_description: EcovacsDriveButtonEntityDescription
+
+    def __init__(
+        self,
+        device: Device,
+        driver: Driver,
+        entity_description: EcovacsDriveButtonEntityDescription,
+    ) -> None:
+        """Initialize entity."""
+        super().__init__(device, None, entity_description)
+        self._driver = driver
+
+    @override
+    async def async_press(self) -> None:
+        """Press the button."""
+        if (direction := self.entity_description.direction) is Direction.STOP:
+            await self._driver.async_stop()
+        else:
+            await self._driver.async_move(direction)
+
+    @override
+    async def async_will_remove_from_hass(self) -> None:
+        """Do not leave the robot moving. The connection is still up here."""
+        await self._driver.async_flush()
