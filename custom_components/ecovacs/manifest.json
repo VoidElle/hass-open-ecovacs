@@ -1,6 +1,9 @@
 {
   "domain": "ecovacs",
   "name": "Ecovacs",
+  "after_dependencies": [
+    "frontend"
+  ],
   "categories": [
     "appliances_cleaning.cleaning",
     "garden_plants"
@@ -25,5 +28,5 @@
     "py-sucks==0.9.11",
     "deebot-client==18.9.0"
   ],
-  "version": "2026.12.3.21"
+  "version": "2026.12.3.22"
 }

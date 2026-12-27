@@ -18,11 +18,11 @@ from deebot_client.authentication import Authenticator, RestConfiguration
 from deebot_client.device import Device
 from webrtc_models import RTCIceCandidateInit
 
-from homeassistant.components.camera import WebRTCSendMessage
+from homeassistant.components.camera import WebRTCError, WebRTCSendMessage
 from homeassistant.core import CALLBACK_TYPE, callback
 
 from .live_view_client import async_get_global_device_list
-from .live_view_webrtc import LiveViewWebRTCSession
+from .live_view_webrtc import LiveViewWebRTCSession, is_microphone_only
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -121,6 +121,15 @@ class LiveViewRuntime:
         send_message: WebRTCSendMessage,
     ) -> None:
         """Connect a browser to a robot, in place of the one before."""
+        # It would end the video, and without video there is nobody to watch
+        if is_microphone_only(offer_sdp):
+            send_message(
+                WebRTCError(
+                    "webrtc_offer_failed",
+                    "Talking works only with Home Assistant opened over HTTPS",
+                )
+            )
+            return
         replaced = self._sessions.pop(did, None)
         closing = replaced.close() if replaced else None
 

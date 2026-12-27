@@ -7,6 +7,7 @@ License) through ha-ecovacs-t90s (Apache License 2.0), see NOTICE.
 
 import asyncio
 import base64
+from pathlib import Path
 from typing import TYPE_CHECKING, override
 
 from deebot_client.device import Device
@@ -18,9 +19,12 @@ from homeassistant.components.camera import (
     CameraEntityFeature,
     WebRTCSendMessage,
 )
+from homeassistant.components.frontend import add_extra_js_url
+from homeassistant.components.http import StaticPathConfig
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.util.hass_dict import HassKey
 
 from .const import DOMAIN
 from .controller import EcovacsConfigEntry
@@ -34,6 +38,23 @@ _IDLE_JPEG = base64.b64decode(
     "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAA0JCgsKCA0LCgsODg0PEyAVExISEyccHhcgLikxMC4pLSwzOko+MzZGNywtQFdBRkxOUlNSMj5aYVpQYEpRUk//2wBDAQ4ODhMREyYVFSZPNS01T09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0//wAARCAAJABADASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAf/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFAEBAAAAAAAAAAAAAAAAAAAAAP/EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAMAwEAAhEDEQA/AJgAD//Z"
 )
 
+# The dashboard card that saves a frame of the video in the browser
+_CARD_URL = "/ecovacs_files/photo-card.js"
+_CARD_PATH = Path(__file__).parent / "photo_card.js"
+_CARD_ADDED: HassKey[bool] = HassKey("ecovacs_photo_card")
+
+
+async def _async_add_photo_card(hass: HomeAssistant) -> None:
+    """Make the frontend load the photo card, once per run of Home Assistant."""
+    # A path cannot be registered twice, so not again on a reload
+    if _CARD_ADDED in hass.data or "frontend" not in hass.config.components:
+        return
+    hass.data[_CARD_ADDED] = True
+    await hass.http.async_register_static_paths(
+        [StaticPathConfig(_CARD_URL, str(_CARD_PATH), False)]
+    )
+    add_extra_js_url(hass, _CARD_URL)
+
 
 async def async_setup_entry(
     hass: HomeAssistant,
@@ -44,6 +65,7 @@ async def async_setup_entry(
     controller = config_entry.runtime_data
     if (live_view := controller.live_view) is None:
         return
+    await _async_add_photo_card(hass)
     # Entities of earlier versions
     registry = er.async_get(hass)
     for device, _ in controller.extras:

@@ -72,6 +72,15 @@ def _has_microphone(offer_sdp: str) -> bool:
     return "audio sendrecv" in _media_summary(offer_sdp).split(", ")
 
 
+def is_microphone_only(offer_sdp: str) -> bool:
+    """Return if only sound is sent: the second session of the companion apps.
+
+    Without HTTPS they send the microphone next to the video. The video of a
+    browser never offers "sendonly".
+    """
+    return "audio sendonly" in _media_summary(offer_sdp).split(", ")
+
+
 class LiveViewWebRTCSession:
     """Signalling between one browser and one robot."""
 

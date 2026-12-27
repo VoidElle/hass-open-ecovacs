@@ -774,6 +774,21 @@ async def test_second_browser(audio: SimpleNamespace) -> None:
     assert alone()
 
 
+async def test_app_microphone(audio: SimpleNamespace) -> None:
+    """The second session of the apps without HTTPS does not end the video."""
+    await offer(audio)
+    await audio.camera.async_handle_async_webrtc_offer(
+        "m=audio 9 X 111\r\na=sendonly\r\n", "mic", audio.messages.append
+    )
+    await asyncio.sleep(0.02)
+    assert [message.code for message in audio.messages] == ["webrtc_offer_failed"]
+    assert len(audio.sockets) == 1
+    assert not audio.sockets[0].closed
+    # The app stops what it could not start
+    audio.camera.close_webrtc_session("mic")
+    assert audio.runtime.diagnostics()[0]["webrtc_open"]
+
+
 @pytest.mark.parametrize("how", ["shutdown", "removal"])
 async def test_webrtc_shutdown(
     hass: HomeAssistant, audio: SimpleNamespace, how: str
@@ -1807,3 +1822,22 @@ async def test_refused_room_sequence(hass: HomeAssistant, robot: FakeRobot) -> N
     with pytest.raises(HomeAssistantError) as error:
         await set_sequence(hass, [5])
     assert error.value.translation_key == "command_rejected"
+
+
+async def test_photo_card_is_served(
+    hass: HomeAssistant, entry: ConfigEntry, mqtt: AsyncMock
+) -> None:
+    """The card is added once, also after a reload of the entry."""
+    hass.config.components.add("frontend")
+    hass.http.async_register_static_paths = AsyncMock()
+    with (
+        patch("custom_components.ecovacs.controller.async_process_requirements"),
+        patch("custom_components.ecovacs.camera.add_extra_js_url") as add_url,
+    ):
+        await _set_pin(hass, entry)
+        await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+    add_url.assert_called_once_with(hass, "/ecovacs_files/photo-card.js")
+    hass.http.async_register_static_paths.assert_awaited_once()
+    config = hass.http.async_register_static_paths.call_args.args[0][0]
+    assert config.path.endswith("photo_card.js")
