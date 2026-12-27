@@ -5,15 +5,19 @@ payloads, come from ha-ecovacs-t90s (Apache License 2.0, see NOTICE).
 """
 
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from typing import Any, override
 
 from deebot_client.authentication import Authenticator
+from deebot_client.capabilities import CapabilityEvent
 from deebot_client.commands import StationAction
+from deebot_client.commands.json.charge_state import GetChargeState
 from deebot_client.commands.json.common import JsonCommand
 from deebot_client.device import Device
 from deebot_client.event_bus import EventBus
+from deebot_client.events import CustomCommandEvent, StateEvent
 from deebot_client.message import HandlingResult, HandlingState
-from deebot_client.models import ApiDeviceInfo
+from deebot_client.models import ApiDeviceInfo, DeviceInfo, State
 
 from homeassistant.exceptions import HomeAssistantError
 
@@ -22,6 +26,10 @@ from .const import DOMAIN
 # Robots that answer "20011 unknown type" to the spotArea command and only
 # clean rooms with freeClean: DEEBOT T50 PRO OMNI Gen3
 FREE_CLEAN_ROOM_CLASSES = frozenset({"npwtuz"})
+
+# Robots that answer "idle" to getCleanInfo_V2 in the middle of a freeClean job
+# and tell their real state with getWorkState: DEEBOT T50 PRO OMNI Gen3
+WORK_STATE_CLASSES = frozenset({"npwtuz"})
 
 _FREE_CLEAN_ROOM = 1
 _STATION_STOP = 4
@@ -80,6 +88,45 @@ class RawCommand(JsonCommand):
         self.answered = self.ok = False
         self.code = self.message = self.data = None
         return await super()._execute(authenticator, device_info, event_bus)
+
+
+class GetWorkState(RawCommand):
+    """Ask for the state and treat the answer like a pushed onWorkState."""
+
+    def __init__(self) -> None:
+        """Initialize the command."""
+        super().__init__("getWorkState")
+
+    @override
+    def _handle_response(
+        self, event_bus: EventBus, response: dict[str, Any]
+    ) -> HandlingResult:
+        """Pass the answer on to the message handler of the device."""
+        result = super()._handle_response(event_bus, response)
+        if not self.ok or not isinstance(self.data, Mapping):
+            return result
+
+        event_bus.notify(CustomCommandEvent("onWorkState", response["resp"]))
+        # deebot-client reports no state for a robot that does nothing. The
+        # event bus keeps "docked" if the robot is in its station
+        if not self.data.get("paused") and all(
+            isinstance(part := self.data.get(key), Mapping)
+            and part.get("state") == "idle"
+            for key in ("robotState", "stationState")
+        ):
+            event_bus.notify(StateEvent(State.IDLE))
+        return result
+
+
+def with_work_state(info: DeviceInfo) -> DeviceInfo:
+    """Return the device info with a state command that works on the robot."""
+    if info.api["class"] not in WORK_STATE_CLASSES:
+        return info
+    capabilities = replace(
+        info.static.capabilities,
+        state=CapabilityEvent(StateEvent, [GetChargeState(), GetWorkState()]),
+    )
+    return replace(info, static=replace(info.static, capabilities=capabilities))
 
 
 async def async_execute(device: Device, command: RawCommand) -> RawCommand:

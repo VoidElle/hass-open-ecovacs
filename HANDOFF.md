@@ -2,7 +2,7 @@
 
 State of the project for whoever continues it, a person or a coding agent. Read it before you start and update it in the same commit as your change.
 
-Last update: 2026-12-27, version `2026.12.3.7`.
+Last update: 2026-12-27, version `2026.12.3.8`.
 
 ## In short
 
@@ -22,13 +22,13 @@ Work that touches several areas: start with the agent of the main one and read t
 
 In the order that makes most sense:
 
-1. **Room cleaning turning into a whole-home one**: fixed only against the simulated robot, the cause is not confirmed on the real one. The likely one is a `start` (by hand or automation) while the robot showed `docked` washing its mop for the room job. Check on the robot that it pushes `onWorkState` (debug log of `deebot_client`); without it `start` is only held back for 60 s after a room command. See "Start during a room cleaning" in [`agents/robot.md`](agents/robot.md).
+1. **State after a restart**: `getCleanInfo_V2` of the T50 answers `idle` during a room cleaning, so after a restart of Home Assistant the robot showed idle and `start` could begin a whole-home cleaning. `getWorkState` replaces it since 2026.12.3.8. Seen on the robot: both answers, and `start` refused during the mop wash of a room cleaning. Still to check on the robot: the state right after a restart in the middle of a cleaning, with this version installed.
 2. **Work mode resets**: the owner sees that after every cleaning the robot goes back to "vacuum and mop", also when it was started from the Ecovacs app, so it is not caused by the integration. No setting to turn it off was found: not in `deebot-client` 18.9.0 (`setWorkMode` only takes `mode`), not in the Ecovacs FAQ, no known report. An Ecovacs FAQ (id 1786, no model named) says attaching the mop pads switches to the default "vacuum and mop"; whether that is the cause here is not verified. Workaround: set the work mode select again after the cleaning. Not known: when exactly the robot resets it.
 3. **Scenarios** of the app. First read `getQuickCommand` from a robot with a saved scenario: the fields of an entry are not known. Then a select and a start button.
 4. **Zone cleaning**: an action with rectangles, `freeClean` type 3. The coordinates have to be checked against the map first.
 5. **Map of the last cleaning** as an image: `deebot-client` has it in `CleanLogEvent` (`image_url`).
 6. Optional: read the key of the Ecovacs app in `login2.py` from `deebot_client.authentication` instead of holding a copy. It is public, not a leak.
-7. **Current room sensor**: only tested with a simulated map. Check on the robot that it names the right room; it needs `onMapInfo_V2` with `outlineVer` 1 and `onPos`. `deebot-client` PR #2118 would return the outlines, then `rooms.py` can go.
+7. **Current room sensor**: works on the robot (it followed a cleaning of one room and the way back). `deebot-client` PR #2118 would return the outlines, then `rooms.py` can go.
 8. Optional: robot position as sensors, furniture and carpets on the map, a local fallback through Matter.
 9. Commands not known yet, although the robot reports the settings: pets, carpets first, stain detection, off-peak charging.
 

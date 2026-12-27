@@ -45,6 +45,13 @@ class FakeRobot:
             "MopExpandState": {"enable": 1, "level": 1},
             "TrueDetect": {"enable": 1, "level": 1},
             "Block": {"enable": 0, "start": "22:0", "end": "8:0"},
+            "ChargeState": {"isCharging": 1, "mode": "slot"},
+            "CleanInfo_V2": {"state": "idle", "trigger": "none"},
+            "WorkState": {
+                "paused": 0,
+                "robotState": {"state": "idle", "trigger": "app"},
+                "stationState": {"state": "idle", "trigger": "app"},
+            },
             "StationState": {"content": {"error": [314], "type": 0}, "state": 0},
         }
 

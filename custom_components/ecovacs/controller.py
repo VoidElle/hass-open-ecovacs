@@ -43,6 +43,7 @@ from homeassistant.requirements import (
 )
 from homeassistant.util.ssl import get_default_no_verify_context
 
+from .commands import with_work_state
 from .const import (
     CONF_ACCOUNT_CREDENTIALS,
     CONF_LIVE_VIEW_PIN,
@@ -134,7 +135,8 @@ class EcovacsController:
             if devices.mqtt:
                 mqtt = await self._get_mqtt_client()
                 mqtt_devices = [
-                    Device(info, self._authenticator) for info in devices.mqtt
+                    Device(with_work_state(info), self._authenticator)
+                    for info in devices.mqtt
                 ]
                 async with asyncio.TaskGroup() as tg:
 

@@ -52,7 +52,9 @@ Send with `RawCommand` through `async_execute(device, command)`. It raises a tra
 Codes: `0` ok, `20003` command not supported, `20011` unknown type, `20012` value out of range (meaning from `deebot-client`).
 
 ### Start during a room cleaning
-`start` with type `auto` replaces a running room cleaning with one of the whole home, and the robot shows `docked` while it washes the mop for that job. So `DeviceExtras` follows `onWorkState` (`cleanState.type` `freeClean`) and `vacuum.start` then raises `room_cleaning_running`, or sends `resume` if paused. An accepted room command counts for 60 s without a message, and an `idle` in that time is ignored as it may be late. Forgotten on another job, on idle, on stop, on return to base and offline. Whether `npwtuz` pushes `onWorkState` is not verified (shape from T90 and T50 MAX PRO).
+`start` with type `auto` replaces a running room cleaning with one of the whole home, and the robot shows `docked` while it washes the mop for that job. So `DeviceExtras` follows `onWorkState` (`cleanState.type` `freeClean`) and `vacuum.start` then raises `room_cleaning_running`, or sends `resume` if paused. An accepted room command counts for 60 s without a message, and an `idle` in that time is ignored as it may be late. Forgotten on another job, on idle, on stop, on return to base and offline. Verified on `npwtuz`, also that `start` is refused during the mop wash.
+
+`onWorkState` is only pushed on a change, so after a restart the state has to be asked for. `getCleanInfo_V2`, which `deebot-client` uses for `npwtuz`, answers `idle` in the middle of a `freeClean` job (seen while `getWorkState` said `cleaning` and `washing`). `with_work_state` in `commands.py` replaces it with `GetWorkState`, whose answer goes through the same path as a pushed `onWorkState`. It can go once the profile in `deebot-client` uses `getWorkState`.
 
 ## Settings (`extras.py`)
 

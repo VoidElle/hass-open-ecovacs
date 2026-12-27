@@ -539,6 +539,50 @@ async def test_start_during_rooms(
     await assert_start_refused(hass, robot)
 
 
+@pytest.fixture
+def running(robot: FakeRobot, request: pytest.FixtureRequest) -> None:
+    """Let a job run before Home Assistant starts."""
+    charging, robot.settings["WorkState"] = request.param
+    robot.settings["ChargeState"] = {"isCharging": charging}
+
+
+@pytest.mark.parametrize(
+    ("running", "state"),
+    [
+        ((0, work_state()), "cleaning"),
+        ((1, work_state(station="washing")), "docked"),
+    ],
+    indirect=["running"],
+)
+@pytest.mark.usefixtures("running", "mqtt")
+async def test_restart_during_rooms(
+    hass: HomeAssistant, robot: FakeRobot, state: str
+) -> None:
+    """The room cleaning is also known after a restart of Home Assistant."""
+    assert value(hass, "vacuum", "vacuum") == state
+    await assert_start_refused(hass, robot)
+
+
+@pytest.mark.parametrize(
+    ("running", "state", "command"),
+    [
+        ((0, work_state(paused=1)), "paused", RESUME),
+        ((0, work_state("idle", None)), "idle", AUTO),
+        ((1, work_state("idle", None)), "docked", AUTO),
+        ((1, work_state("idle", None, station="drying")), "docked", AUTO),
+    ],
+    indirect=["running"],
+)
+@pytest.mark.usefixtures("running", "mqtt")
+async def test_start_after_restart(
+    hass: HomeAssistant, robot: FakeRobot, state: str, command: tuple
+) -> None:
+    """Start resumes a paused room cleaning and else cleans the whole home."""
+    assert value(hass, "vacuum", "vacuum") == state
+    await vacuum(hass, "start")
+    assert robot.sent[-1] == command
+
+
 async def test_start_during_rooms_from_the_app(
     hass: HomeAssistant, mqtt: AsyncMock, robot: FakeRobot
 ) -> None:
