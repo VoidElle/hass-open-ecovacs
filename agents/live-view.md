@@ -30,6 +30,7 @@ browser -- MJPEG --> camera.py -- LiveViewRuntime -- LiveViewManager -- EcovacsL
 | `camera.py` | Camera entity, viewers, MJPEG stream |
 | `live_view_runtime.py` | One per config entry: robot records, keeps the wanted sessions running |
 | `live_view.py` | Protocol: signed requests, Kinesis signalling, SDP rewriting, `LiveViewManager` |
+| `live_view_webrtc.py` | One browser session: passes the signalling between browser and robot |
 | `live_view_client.py` | Device list of the app, needed for fields `deebot-client` lacks |
 
 `live_view.py` was taken over from ECOVACS Live View (MIT). Keep the protocol part (offer rewriting, Opus and candidate handling) as it is: it imitates the Android app and the robot is strict about it. Put behaviour in the runtime or the manager.
@@ -44,12 +45,12 @@ browser -- MJPEG --> camera.py -- LiveViewRuntime -- LiveViewManager -- EcovacsL
 
 ## Not done
 
-### Two-way audio
-Do not transcode in Home Assistant. Let the browser connect to the robot directly and only pass the signalling on:
-- Implement `async_handle_async_webrtc_offer`, `async_on_webrtc_candidate`, `close_webrtc_session` and `_async_get_webrtc_client_configuration` (STUN/TURN servers from `_ice_servers`) in the camera. The Nest integration is the model.
-- The frontend already offers `sendrecv` audio and has a microphone button.
-- Open questions: whether the robot accepts the offer of a browser (until now only the rewritten one of the Android app is proven), and the browser only allows the microphone over HTTPS.
-- Keep the MJPEG way as a fallback.
+### Live view with audio on the real robot
+`EcovacsWebRTCCamera` and `live_view_webrtc.py` are only tested with fakes. The browser connects to the robot itself and Home Assistant passes the signalling on, without transcoding.
+- It is a second entity because the frontend plays a camera with WebRTC only through WebRTC: the MJPEG one is the proven fallback.
+- The offer of the browser is passed on as it is. `_rewrite_offer` must not be used on it, it renumbers the codecs for `aiortc`.
+- Only one kind of video runs per robot, `LiveViewRuntime` switches between them. Whether the robot serves two is not known.
+- Open questions: whether the robot accepts the offer of a browser, whether it works without TURN, whether sound and microphone work. The microphone needs HTTPS and the preview feature "Two-way audio" of Home Assistant.
 
 ### Driving
-`move` is accepted by the T50, but nobody knows yet whether one command is a step or lasts until `stop`, nor whether `stop` stops it. It made the robot leave its station. Test only with the owner next to the robot, away from stairs.
+The buttons are in `drive.py`, see `robot`. Nobody knows yet whether one `move` is a step or lasts until `stop`, nor whether `stop` stops it. Test only with the owner next to the robot, away from stairs.

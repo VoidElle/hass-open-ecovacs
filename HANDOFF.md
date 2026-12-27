@@ -2,7 +2,7 @@
 
 State of the project for whoever continues it, a person or a coding agent. Read it before you start and update it in the same commit as your change.
 
-Last update: 2026-12-27, version `2026.12.3.8`.
+Last update: 2026-12-27, version `2026.12.3.9`.
 
 ## In short
 
@@ -32,9 +32,9 @@ In the order that makes most sense:
 8. Optional: robot position as sensors, furniture and carpets on the map, a local fallback through Matter.
 9. Commands not known yet, although the robot reports the settings: pets, carpets first, stain detection, off-peak charging.
 
-**On hold, the owner decides when:**
-- Driving the robot
-- Two-way audio
+**Written, only tested with a simulated robot. The entities are disabled by default until they worked on the real one:**
+- **Driving** (`drive.py`): find out whether a move is a step or lasts until `stop`, whether `stop` stops it, and what state the robot reports after it left the station. `deebot-client` turns idle into docked if the last state was docked, so the turns, backward and stop may stay refused outside the station. The planned fix is to use the distance from the station (sensor `station_distance`, unit not verified).
+- **Live view with audio** (`live_view_webrtc.py`): find out whether the robot accepts the offer of a browser. If it does, this becomes the main camera, the owner wants the video without the delay of the MJPEG one. If not, adapt the offer of the browser towards the one of the Android app. There is no TURN server, so it may fail away from home.
 
 Not planned: schedules (Home Assistant automations do it), editing the map and no-go zones (set once in the app).
 

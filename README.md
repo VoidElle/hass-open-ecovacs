@@ -23,8 +23,18 @@ entities, dashboards and automations stay as they are.
 - **Current room**: a sensor with the name of the room the robot is in, unknown
   outside of all rooms (not yet verified on a real robot).
 - **Buttons** to stop washing or drying the mop.
+- **Drive** (experimental, disabled by default): buttons for short moves, each
+  followed by an automatic stop. Not tried on a real robot yet: enable them only
+  while you stand next to the robot, away from stairs. If Home Assistant or the
+  network fails after a move, no stop is sent.
+- **Distance from station**: a diagnostic sensor, disabled by default.
 - **Errors of the station**, such as a full dirty water tank, and error
   descriptions in Italian.
+- **Live view with audio** (experimental, disabled by default): a second camera
+  where the browser connects to the robot itself, for less delay, sound and the
+  microphone. Needs the video PIN below. Not tried on a real robot yet. The
+  microphone also needs HTTPS and the preview feature "Two-way audio" of Home
+  Assistant. It does not run together with the normal live view.
 - **Live view** (optional): enter the video PIN of the Ecovacs app in the
   options of the integration. The needed libraries are only installed then.
   It runs while the video is open: it starts with the first viewer, connects
