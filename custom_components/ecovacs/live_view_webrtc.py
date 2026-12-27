@@ -61,6 +61,8 @@ class LiveViewWebRTCSession:
         self._prepare = prepare
         self._on_end = on_end
         self._candidates: asyncio.Queue[str] = asyncio.Queue()
+        # A browser refuses candidates that come before the answer
+        self._early: list[WebRTCCandidate] = []
         self._closed = False
         self._task = asyncio.create_task(self._run())
 
@@ -169,11 +171,16 @@ class LiveViewWebRTCSession:
                 payload = json.loads(live_view._decode(message["messagePayload"]))
                 if kind == "ICE_CANDIDATE":
                     candidate = RTCIceCandidateInit.from_dict(payload)
-                    if candidate.candidate:
+                    if candidate.candidate and self.answered:
                         self._send_message(WebRTCCandidate(candidate))
+                    elif candidate.candidate:
+                        self._early.append(WebRTCCandidate(candidate))
                 elif not self.answered:
                     self._send_message(WebRTCAnswer(str(payload["sdp"])))
                     self.answered = True
+                    for early in self._early:
+                        self._send_message(early)
+                    self._early.clear()
                     self._manager._notify()
         except Exception as err:
             _LOGGER.debug(

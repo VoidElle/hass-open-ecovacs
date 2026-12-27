@@ -617,12 +617,15 @@ async def test_webrtc(
         socket.incoming.put_nowait(junk)
     socket.receive("SDP_ANSWER", {"type": "answer"})
     socket.receive("ICE_CANDIDATE", {"sdpMid": "0"})
+    # Held back: a browser refuses it before the answer
+    socket.receive("ICE_CANDIDATE", {"candidate": CANDIDATE, "sdpMid": "0"})
     socket.receive("SDP_ANSWER", {"type": "answer", "sdp": "robot-answer"})
     socket.receive("SDP_ANSWER", {"type": "answer", "sdp": "again"})
     socket.receive("ICE_CANDIDATE", {"candidate": CANDIDATE, "sdpMid": "1"})
     await asyncio.sleep(0.02)
     assert [message.as_dict() for message in audio.messages] == [
         {"type": "answer", "answer": "robot-answer"},
+        {"type": "candidate", "candidate": {"candidate": CANDIDATE, "sdpMid": "0"}},
         {"type": "candidate", "candidate": {"candidate": CANDIDATE, "sdpMid": "1"}},
     ]
     assert value(hass, "camera", "live_view_audio") == "streaming"
@@ -632,7 +635,7 @@ async def test_webrtc(
     await asyncio.sleep(0.05)
     assert socket.closed is False
     assert audio.runtime.diagnostics()[0]["webrtc_open"]
-    assert len(audio.messages) == 2
+    assert len(audio.messages) == 3
 
     audio.camera.close_webrtc_session("one")
     audio.camera.close_webrtc_session("one")
