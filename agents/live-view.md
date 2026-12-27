@@ -48,7 +48,10 @@ Before 2026.12.3.10 a second way existed: Home Assistant was the WebRTC peer (`a
 ## Not done
 
 ### Sound and microphone
-Facts from the source of the frontend: dashboard cards always play muted; sound and the microphone button exist only in the more-info dialog; the button also needs the camera capability `two_way_audio` (declared), the preview feature "Two-way audio" and HTTPS. To see what the robot agrees to, enable debug logging: offer and answer are summed up per media (kind, direction, port 0).
+Facts from the source of the frontend: dashboard cards always play muted; sound and the microphone button exist only in the more-info dialog; the button also needs the camera capability `two_way_audio` (declared), the preview feature "Two-way audio" and HTTPS. 
+The app only has sound after "Voice call" is pressed. It then sends `setAudioCallState {"state": 1, "clientId": "<session id>"}` to the robot, and `{"state": 0}` to end it (seen in the debug log of `deebot_client`, which also receives the commands of the app). `LiveViewWebRTCSession._call` does the same with the Kinesis client ID after the answer. That this ID is the right one is not confirmed.
+
+To see what the robot agrees to, enable debug logging: offer and answer are summed up per media (kind, direction, port 0).
 
 ### Driving
 The buttons are in `drive.py`, see `robot`. Nobody knows yet whether one `move` is a step or lasts until `stop`, nor whether `stop` stops it. Test only with the owner next to the robot, away from stairs.

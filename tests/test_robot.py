@@ -368,7 +368,12 @@ async def audio(
     with (
         patch.object(runtime, "_async_complete_records"),
         patch.object(live_view, "KEEP_ALIVE_SECONDS", 0.01),
-        patch.object(live_view, "async_start_watch") as start_watch,
+        patch.object(
+            live_view,
+            "async_start_watch",
+            return_value=SimpleNamespace(client_id="viewer"),
+        ) as start_watch,
+        patch(f"{base}_webrtc._CALL_DELAYS", (0.01, 0.01)),
         patch.object(live_view, "async_send_app_ping") as ping,
         patch.object(live_view, "_describe_channel", return_value="arn"),
         patch.object(live_view, "_endpoints", return_value=("wss://x", "https://x")),
@@ -377,6 +382,30 @@ async def audio(
     ):
         fake.start_watch, fake.ping, fake.connect = start_watch, ping, connected
         yield fake
+
+
+@pytest.mark.parametrize("refused", [False, True])
+async def test_voice_call(
+    audio: SimpleNamespace, robot: FakeRobot, refused: bool
+) -> None:
+    """Sound needs the voice call of the app, which ends with the video."""
+    start = ("setAudioCallState", {"state": 1, "clientId": "viewer"})
+    if refused:
+        robot.rejected["setAudioCallState"] = (1, "busy")
+    await offer(audio)
+    await asyncio.sleep(0.05)
+    robot.sent.clear()
+    audio.sockets[0].receive("SDP_ANSWER", {"sdp": "robot-answer"})
+    await asyncio.sleep(0.1)
+    calls = [command for command in robot.sent if command[0] == start[0]]
+    assert calls == [start] * (2 if refused else 1)
+
+    robot.sent.clear()
+    audio.camera.close_webrtc_session("one")
+    await asyncio.sleep(0.05)
+    ended = ("setAudioCallState", {"state": 0}) in robot.sent
+    assert ended is not refused
+    assert alone()
 
 
 def test_audio_directions() -> None:
@@ -442,8 +471,9 @@ async def test_webrtc(
     caplog.set_level(logging.DEBUG)
     gate = asyncio.Event()
 
-    async def start_watch(*_: object, **__: object) -> None:
+    async def start_watch(*_: object, **__: object) -> SimpleNamespace:
         await gate.wait()
+        return SimpleNamespace(client_id="viewer")
 
     audio.start_watch.side_effect = start_watch
     await offer(audio)

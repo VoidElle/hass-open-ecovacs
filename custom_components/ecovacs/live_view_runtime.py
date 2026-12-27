@@ -15,6 +15,7 @@ from typing import Any
 
 import aiohttp
 from deebot_client.authentication import Authenticator, RestConfiguration
+from deebot_client.device import Device
 from webrtc_models import RTCIceCandidateInit
 
 from homeassistant.components.camera import WebRTCSendMessage
@@ -49,7 +50,7 @@ class LiveViewRuntime:
         rest_config: RestConfiguration,
         device_id: str,
         country: str,
-        robots: list[Mapping[str, Any]],
+        devices: list[Device],
         pin: str,
     ) -> None:
         """Initialize the live view."""
@@ -65,7 +66,11 @@ class LiveViewRuntime:
         self._sessions: dict[str, LiveViewWebRTCSession] = {}
         self._listeners: list[Callable[[], None]] = []
         self.errors: dict[str, str] = {}
-        self.robots = {robot["did"]: _robot_record(robot) for robot in robots}
+        self._devices = {device.device_info["did"]: device for device in devices}
+        self.robots = {
+            did: _robot_record(device.device_info)
+            for did, device in self._devices.items()
+        }
 
     @callback
     def subscribe(self, listener: Callable[[], None]) -> CALLBACK_TYPE:
@@ -127,6 +132,7 @@ class LiveViewRuntime:
         self.errors.pop(did, None)
         self._sessions[did] = LiveViewWebRTCSession(
             self,
+            self._devices[did],
             self.robots[did],
             session_id,
             offer_sdp,

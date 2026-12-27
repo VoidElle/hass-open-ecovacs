@@ -225,7 +225,7 @@ class EcovacsController:
             rest_config=self._rest_config,
             device_id=self._device_id,
             country=self._country,
-            robots=[device.device_info for device, _ in self.extras],
+            devices=[device for device, _ in self.extras],
             pin=pin,
         )
 

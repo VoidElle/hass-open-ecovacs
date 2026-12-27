@@ -15,6 +15,7 @@ import re
 from typing import TYPE_CHECKING, Any
 import uuid
 
+from deebot_client.device import Device
 from webrtc_models import RTCIceCandidateInit
 import websockets
 
@@ -27,6 +28,7 @@ from homeassistant.components.camera import (
 from homeassistant.util.ssl import get_default_context
 
 from . import live_view
+from .commands import RawCommand
 
 if TYPE_CHECKING:
     from .live_view_runtime import LiveViewRuntime
@@ -38,6 +40,9 @@ _WIRE_LOGGER = logging.getLogger(f"{__name__}.wire")
 _WIRE_LOGGER.setLevel(logging.INFO)
 
 ANSWER_TIMEOUT = 30
+# Pauses before each try to start the voice call: it needs a running video
+_CALL_DELAYS = (2, 3, 5)
+_HANG_UP_TIMEOUT = 5
 
 _KINDS = ("audio", "video", "application")
 _DIRECTIONS = ("sendrecv", "recvonly", "sendonly", "inactive")
@@ -104,6 +109,7 @@ class LiveViewWebRTCSession:
     def __init__(
         self,
         runtime: LiveViewRuntime,
+        device: Device,
         robot: dict[str, Any],
         session_id: str,
         offer_sdp: str,
@@ -116,6 +122,8 @@ class LiveViewWebRTCSession:
         self.session_id = session_id
         self.answered = False
         self._runtime = runtime
+        self._device = device
+        self._call_sent = False
         self._robot = robot
         self._offer_sdp = _asks_both_ways(offer_sdp)
         self._listener = self._offer_sdp != offer_sdp
@@ -148,7 +156,7 @@ class LiveViewWebRTCSession:
         return self._task
 
     async def _run(self) -> None:
-        websocket = sender = pinger = None
+        websocket = sender = pinger = caller = None
         try:
             async with asyncio.timeout(ANSWER_TIMEOUT) as deadline:
                 await self._prepare()
@@ -192,8 +200,9 @@ class LiveViewWebRTCSession:
                 with contextlib.suppress(websockets.ConnectionClosed):
                     async for raw in websocket:
                         self._handle(raw)
-                        if self.answered:
+                        if self.answered and caller is None:
                             deadline.reschedule(None)
+                            caller = asyncio.create_task(self._call(info.client_id))
                 if not self.answered:
                     raise ConnectionError("Signalling closed before the answer")
                 # The media does not need the signalling any more
@@ -211,14 +220,38 @@ class LiveViewWebRTCSession:
                 )
             )
         finally:
-            if tasks := [task for task in (pinger, sender) if task is not None]:
+            if tasks := [task for task in (pinger, sender, caller) if task is not None]:
                 for task in tasks:
                     task.cancel()
                 await asyncio.wait(tasks)
+            if self._call_sent:
+                with contextlib.suppress(Exception):
+                    async with asyncio.timeout(_HANG_UP_TIMEOUT):
+                        await self._device.execute_command(
+                            RawCommand("setAudioCallState", {"state": 0})
+                        )
             if websocket is not None:
                 with contextlib.suppress(Exception):
                     await websocket.close()
             self._on_end(self)
+
+    async def _call(self, client_id: str) -> None:
+        """Start the "voice call" of the app: without it there is no sound."""
+        for delay in _CALL_DELAYS:
+            await asyncio.sleep(delay)
+            command = RawCommand(
+                "setAudioCallState", {"state": 1, "clientId": client_id}
+            )
+            # Also without an answer the robot may have got it
+            self._call_sent = True
+            await self._device.execute_command(command)
+            _LOGGER.debug(
+                "Voice call: answered %s, code %s", command.answered, command.code
+            )
+            if command.ok:
+                return
+            if command.answered:
+                self._call_sent = False
 
     async def _keep_alive(self) -> None:
         """Repeat the start ping: without it the robot turns its camera off."""

@@ -2,7 +2,7 @@
 
 State of the project for whoever continues it, a person or a coding agent. Read it before you start and update it in the same commit as your change.
 
-Last update: 2026-12-27, version `2026.12.3.10`.
+Last update: 2026-12-27, version `2026.12.3.11`.
 
 ## In short
 
@@ -36,7 +36,7 @@ In the order that makes most sense:
 - **Driving** (`drive.py`): find out whether a move is a step or lasts until `stop`, whether `stop` stops it, and what state the robot reports after it left the station. `deebot-client` turns idle into docked if the last state was docked, so the turns, backward and stop may stay refused outside the station. The planned fix is to use the distance from the station (sensor `station_distance`, unit not verified).
 
 **Live view** (`live_view_webrtc.py`): the browser connects to the robot itself. The owner tried it on the real robot with 2026.12.3.9, also over 4G: the video works with much less delay than the MJPEG camera it replaced, which is removed since 2026.12.3.10. Open:
-- **Sound and microphone** do not work so far. Sound and the microphone button exist only in the more-info dialog (dashboard cards are always muted), the button also needs HTTPS and the preview feature "Two-way audio". If it still fails there, enable debug logging: `live_view_webrtc` logs the kind, direction and port 0 of each media of offer and answer, which shows what the robot agrees to send and receive.
+- **Sound and microphone**: since 2026.12.3.11 the "voice call" of the app is started with the video, not tried on the robot yet. Before that there was no sound. Sound and the microphone button exist only in the more-info dialog (dashboard cards are always muted), the button also needs HTTPS and the preview feature "Two-way audio". If it still fails there, enable debug logging: `live_view_webrtc` logs the kind, direction and port 0 of each media of offer and answer, which shows what the robot agrees to send and receive.
 - The version without the MJPEG camera has only been tested with fakes.
 - There is no TURN server: a network that does not allow a direct connection gets no video.
 
