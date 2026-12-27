@@ -32,7 +32,11 @@ from webrtc_models import RTCIceCandidateInit
 from custom_components.ecovacs import drive, live_view
 from custom_components.ecovacs.config_flow import EcovacsConfigFlow
 from custom_components.ecovacs.diagnostics import async_get_config_entry_diagnostics
-from custom_components.ecovacs.live_view_webrtc import _media_summary
+from custom_components.ecovacs.live_view_webrtc import (
+    _answers_listener,
+    _asks_both_ways,
+    _media_summary,
+)
 from homeassistant.components.camera import StreamType
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.core import HomeAssistant
@@ -373,6 +377,46 @@ async def audio(
     ):
         fake.start_watch, fake.ping, fake.connect = start_watch, ping, connected
         yield fake
+
+
+def test_audio_directions() -> None:
+    """The robot is asked like by the app, the browser gets what it offered."""
+    sdp = "v=0\r\nm=audio 9 X 111\r\na=mid:0\r\n{}m=video 9 X 96\r\na=recvonly\r\n"
+    listening, talking, silent, both, sending = (
+        sdp.format(line)
+        for line in (
+            "a=recvonly\r\n",
+            "a=sendrecv\r\n",
+            "a=inactive\r\n",
+            "",
+            "a=sendonly\r\n",
+        )
+    )
+    assert _asks_both_ways(listening) == talking
+    assert _asks_both_ways(talking) == talking
+    assert _answers_listener(talking) == sending
+    assert _answers_listener(both) == sending
+    assert _answers_listener(sending) == sending
+    assert _answers_listener(listening) == silent
+
+
+@pytest.mark.parametrize(
+    ("offered", "asked", "answered"),
+    [("recvonly", "sendrecv", "sendonly"), ("sendrecv", "sendrecv", "sendrecv")],
+)
+async def test_webrtc_audio(
+    audio: SimpleNamespace, offered: str, asked: str, answered: str
+) -> None:
+    """The answer only changes for a browser without the microphone."""
+    sdp = "m=audio 9 X 111\r\na={}\r\n"
+    await audio.camera.async_handle_async_webrtc_offer(
+        sdp.format(offered), "one", audio.messages.append
+    )
+    await asyncio.sleep(0.02)
+    assert audio.sockets[0].sent[0][1]["sdp"] == sdp.format(asked)
+    audio.sockets[0].receive("SDP_ANSWER", {"sdp": sdp.format("sendrecv")})
+    await asyncio.sleep(0.02)
+    assert audio.messages[0].answer == sdp.format(answered)
 
 
 async def offer(audio: SimpleNamespace, session_id: str = "one") -> None:
