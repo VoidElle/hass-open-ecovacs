@@ -39,7 +39,7 @@ class FakeRobot:
         self.sent: list[tuple[str, Any]] = []
         self.rejected: dict[str, tuple[int, str]] = {}
         self.settings: dict[str, dict[str, Any]] = {
-            "WashInfo": {"mode": 1, "interval": 15, "dryMop": 0},
+            "WashInfo": {"mode": 1, "interval": 15, "dryMop": 0, "wiseMode": 0},
             "DryingDuration": {"duration": 180},
             "CustomAreaMode": {"sweepMode": 0},
             "MopExpandState": {"enable": 1, "level": 1},
@@ -56,6 +56,17 @@ class FakeRobot:
                 "stationState": {"state": "idle", "trigger": "app"},
             },
             "StationState": {"content": {"error": [314], "type": 0}, "state": 0},
+            "FillLight": {"level": 1, "videoMode": 2, "workMode": 0},
+            "AutoEmpty": {"enable": 1, "frequency": "auto", "intensity": 1},
+            "ChargeTime": {"enable": 0, "start": "22:0", "end": "8:0"},
+            # Not every name the integration asks for
+            "CfState": {"enable": 0, "error": [0], "state": 0},
+            "SwitchState": {
+                "floorDirectionClean": 0,
+                "extremePassage": 1,
+                "carpetCleaningFirst": 0,
+                "carpetCleaningFine": 0,
+            },
         }
 
     async def answer(self, command: Command, *_: Any) -> dict[str, Any]:
@@ -74,6 +85,8 @@ class FakeRobot:
         if name.startswith("get"):
             if key in self.settings:
                 data = copy.deepcopy(self.settings[key])
+                if names := (args or {}).get("funcs"):
+                    data = {name: data[name] for name in names if name in data}
                 return self._ok({"code": 0, "msg": "ok", "data": data})
             return self._ok({"code": 20003, "msg": "rcp not support"})
         return self._ok({"code": 0, "msg": "ok"})

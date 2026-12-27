@@ -55,6 +55,18 @@ class Setting:
     get: str
     required: frozenset[str]
     set: str | None = None
+    # Names getSwitchState is asked for
+    funcs: tuple[str, ...] = ()
+
+    @property
+    def args(self) -> dict[str, Any] | None:
+        """Return the arguments of the get command."""
+        return {"funcs": list(self.funcs)} if self.funcs else None
+
+    @property
+    def label(self) -> str:
+        """Return a name that tells the settings apart."""
+        return ":".join((self.get, *self.funcs))
 
     @property
     def message(self) -> str:
@@ -81,6 +93,27 @@ WORK_PROGRESS = Setting("getWorkProgressReport", frozenset({"clean", "wash"}))
 STATION_INFO = Setting("getStationInfo", frozenset({"wkVer"}))
 # Rooms of the running job, no content without one
 JOB_ROOMS = Setting("getCleanDataUpdate_V3", frozenset({"content"}))
+# "workMode" is inferred to be the night vision light, "videoMode" the video light
+FILL_LIGHT = Setting("getFillLight", frozenset({"workMode"}), "setFillLight")
+# Only for "intensity", inferred to be the dust collection power. The rest of
+# auto empty is handled by deebot-client
+AUTO_EMPTY = Setting("getAutoEmpty", frozenset({"enable", "intensity"}), "setAutoEmpty")
+CHARGE_TIME = Setting(
+    "getChargeTime", frozenset({"enable", "start", "end"}), "setChargeTime"
+)
+# The read command is inferred from the pushed onCfState
+CLEANING_SOLUTION = Setting("getCfState", frozenset({"enable"}), "setCfState")
+# One setting per name, as the robot may answer only some of them
+SWITCH_STATES = {
+    name: Setting("getSwitchState", frozenset({name}), "setSwitchState", (name,))
+    for name in (
+        "floorDirectionClean",
+        "extremePassage",
+        "carpetCleaningFirst",
+        "carpetCleaningFine",
+        "ultrasonicRecognizeLevel",
+    )
+}
 
 SETTINGS = (
     WASH_INFO,
@@ -93,8 +126,15 @@ SETTINGS = (
     WORK_PROGRESS,
     STATION_INFO,
     JOB_ROOMS,
+    FILL_LIGHT,
+    AUTO_EMPTY,
+    CHARGE_TIME,
+    CLEANING_SOLUTION,
+    *SWITCH_STATES.values(),
 )
-_BY_MESSAGE = {setting.message: setting for setting in SETTINGS}
+_BY_MESSAGE: dict[str, list[Setting]] = {}
+for _setting in SETTINGS:
+    _BY_MESSAGE.setdefault(_setting.message, []).append(_setting)
 
 
 def station_errors(data: Mapping[str, Any]) -> list[int]:
@@ -244,12 +284,12 @@ class DeviceExtras:
     def _handle_message(self, name: str, payload: Any) -> None:
         """Take the values of a message of the robot."""
         key = name.removeprefix("on").removesuffix("_V2").lower()
-        setting = _BY_MESSAGE.get(key) if name.startswith("on") else None
+        settings = _BY_MESSAGE.get(key, []) if name.startswith("on") else []
         follow = {
             "onWorkState": self._follow_room_job,
             "onChargeState": self._follow_charger,
         }.get(name)
-        if setting is None and follow is None:
+        if not settings and follow is None:
             return
         if isinstance(payload, (bytes, bytearray, str)):
             payload = json.loads(payload)
@@ -259,7 +299,8 @@ class DeviceExtras:
             if follow is not None:
                 follow(body.get("data"))
             else:
-                self._update(setting, body.get("data"))
+                for setting in settings:
+                    self._update(setting, body.get("data"))
 
     @callback
     def _update(self, setting: Setting, data: Any) -> None:
@@ -295,7 +336,7 @@ class DeviceExtras:
 
     async def async_refresh(self, setting: Setting) -> None:
         """Ask the robot for the values of a setting."""
-        command = RawCommand(setting.get)
+        command = RawCommand(setting.get, setting.args)
         await self._device.execute_command(command)
         if command.ok:
             self._update(setting, command.data)
@@ -356,8 +397,8 @@ class DeviceExtras:
                 break
         _LOGGER.debug(
             "Extra settings: supported %s, no answer for %s",
-            [setting.get for setting in self.data],
-            [setting.get for setting in self._unknown],
+            [setting.label for setting in self.data],
+            [setting.label for setting in self._unknown],
         )
 
     async def _keep_station_errors_fresh(self) -> None:
@@ -380,6 +421,6 @@ class DeviceExtras:
     def diagnostics(self) -> dict[str, Any]:
         """Return the values as the robot sent them."""
         return {
-            "values": {setting.get: data for setting, data in self.data.items()},
-            "no_answer": sorted(setting.get for setting in self._unknown),
+            "values": {setting.label: data for setting, data in self.data.items()},
+            "no_answer": sorted(setting.label for setting in self._unknown),
         }

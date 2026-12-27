@@ -213,11 +213,11 @@
             "auto_empty": {
                 "name": "Auto-empty frequency",
                 "state": {
-                    "auto": "Auto",
+                    "auto": "Standard",
                     "min_10": "10 minutes",
                     "min_15": "15 minutes",
                     "min_25": "25 minutes",
-                    "smart": "Smart"
+                    "smart": "High frequency"
                 }
             },
             "cleaning_speed": {
@@ -236,6 +236,13 @@
                     "hours_4": "4 hours"
                 }
             },
+            "dust_collection_power": {
+                "name": "Dust collection power",
+                "state": {
+                    "silent": "Silent",
+                    "standard": "Standard"
+                }
+            },
             "efficiency_mode": {
                 "name": "Efficiency mode",
                 "state": {
@@ -251,6 +258,15 @@
                     "standard": "Standard"
                 }
             },
+            "mop_wash_frequency": {
+                "name": "Mop auto-wash frequency",
+                "state": {
+                    "min_10": "10 minutes",
+                    "min_15": "15 minutes",
+                    "min_25": "25 minutes",
+                    "per_room": "Per room"
+                }
+            },
             "obstacle_sensitivity": {
                 "name": "Obstacle sensitivity",
                 "state": {
@@ -258,13 +274,12 @@
                     "standard": "Standard"
                 }
             },
-            "wash_temperature": {
-                "name": "Mop wash temperature",
+            "wash_method": {
+                "name": "Mop washing method",
                 "state": {
-                    "cold": "Cold",
-                    "hot": "Hot",
-                    "max": "Maximum",
-                    "warm": "Warm"
+                    "deep": "Deep",
+                    "eco": "Eco",
+                    "standard": "Standard"
                 }
             },
             "water_amount": {
@@ -467,11 +482,26 @@
             "carpet_auto_fan_boost": {
                 "name": "Carpet auto-boost suction"
             },
+            "carpet_cleaning_fine": {
+                "name": "Fine carpet cleaning"
+            },
+            "carpet_cleaning_first": {
+                "name": "Clean carpets first"
+            },
+            "carpet_recognition_sensitivity": {
+                "name": "Sensitive carpet recognition"
+            },
             "child_lock": {
                 "name": "Child lock"
             },
+            "clean_along_floor": {
+                "name": "Clean along the floor direction"
+            },
             "clean_preference": {
                 "name": "Clean preference"
+            },
+            "cleaning_solution_dosing": {
+                "name": "Cleaning solution dosing"
             },
             "continuous_cleaning": {
                 "name": "Continuous cleaning"
@@ -482,8 +512,20 @@
             "do_not_disturb": {
                 "name": "Do not disturb"
             },
+            "energy_saving_charging": {
+                "name": "Energy saving charging"
+            },
+            "extreme_passage": {
+                "name": "Extreme passage"
+            },
             "move_up_warning": {
                 "name": "Move up warning"
+            },
+            "night_vision_light": {
+                "name": "Night vision fill light"
+            },
+            "run_without_water": {
+                "name": "Forced operation without water"
             },
             "safe_protect": {
                 "name": "Safe protect"
@@ -501,6 +543,12 @@
             },
             "do_not_disturb_start": {
                 "name": "Do not disturb start"
+            },
+            "energy_saving_charging_end": {
+                "name": "Energy saving charging end"
+            },
+            "energy_saving_charging_start": {
+                "name": "Energy saving charging start"
             }
         },
         "vacuum": {

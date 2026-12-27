@@ -63,28 +63,34 @@ Codes: `0` ok, `20003` command not supported, `20011` unknown type, `20012` valu
 | Constant | Get / set | Values |
 |----------|-----------|--------|
 | `CLEANING_SPEED` | `get/setCustomAreaMode` | `sweepMode` 0 standard, 1 deep, 2 quick |
-| `WASH_INFO` | `get/setWashInfo` | `mode` 0 cold, 1 warm, 2 hot, 3 maximum; always send `interval` back |
+| `WASH_INFO` | `get/setWashInfo` | `mode` washing method 0 eco, 1 standard, 2 deep; `wiseMode` 1 per room, 0 by `interval` 10/15/25 (maybe read as `roomwise`); `dryMop` run without water. All inferred. Always send `interval` back |
 | `DRYING_DURATION` | `get/setDryingDuration` | `duration` 120, 180, 240 minutes |
 | `MOP_EXTENSION` | `get/setMopExpandState` | `enable`, `level` 1 standard, 0 extreme |
 | `OBSTACLE_SENSITIVITY` | `get/setTrueDetect` | `level` 1 standard, 0 high; keep `enable` |
 | `DO_NOT_DISTURB` | `get/setBlock` | `enable`, `start`, `end` as `22:0` |
+| `CHARGE_TIME` | `get/setChargeTime` | energy saving charging: `enable`, `start`, `end` (the app sent `22:0` and `22:00`) |
+| `FILL_LIGHT` | `get/setFillLight` | `workMode` 0/1 night vision light (inferred), send `level` and `videoMode` back. `videoMode`: values unknown, not built |
+| `AUTO_EMPTY` | `get/setAutoEmpty` | only `intensity` 1 standard, 0 silent (inferred), send `enable` and `frequency` back. `frequency` `auto` standard, `smart` high frequency, handled by `deebot-client` |
+| `SWITCH_STATES` | `get/setSwitchState` | get `{"funcs": [name]}`, answer and set `{name: 0/1}`: `floorDirectionClean`, `extremePassage`, `carpetCleaningFirst`, `carpetCleaningFine`, `ultrasonicRecognizeLevel`. One setting per name |
 | `STATION_STATE` | `getStationState` | `content.error` list, read only |
 | `WORK_PROGRESS` | `getWorkProgressReport` | `clean`, `wash` in percent, pushed every second while washing. `dry` stays 0 also while drying, so it has no sensor |
 | `STATION_INFO` | `getStationInfo` | `wkVer` firmware of the station, `model` |
 | `JOB_ROOMS` | `getCleanDataUpdate_V3` | `content`: a room per pass with `id`, `type` 1, `status` 1 waiting, 2 running, 3 done (seen with a job of one room) |
 
-All get commands are answered by the T50.
+The get commands above `DO_NOT_DISTURB` and the last four of the table are answered by the T50. Those of `SWITCH_STATES`, `FILL_LIGHT`, `CHARGE_TIME` and `AUTO_EMPTY` were seen from the app; no entity of them ran on the robot yet. `getCfState` is inferred from the pushed `onCfState`.
 
 How it works:
 - `async_start` probes every setting in a background task and retries what got no answer. An entity is only added once the robot answered, through `async_when_supported`.
 - `DeviceExtras` wraps `device._handle_message` to see pushed messages (`onWashInfo` for `getWashInfo`). This is private API of `deebot-client`: check it with every update of the library.
 - Pushes can hold only the changed fields, so `_update` merges.
 - `async_set` sends, then reads the value back. The entity shows what the robot reports.
+- An entity that sends other fields back names them in `keep`: `_async_set` reads them again first.
+- A description with `field` only gets an entity if the robot reports that field.
 - Station code `314` (optional module not installed) is always reported and is ignored.
 
 ### Adding a setting
 1. `Setting(get, required fields, set)` in `extras.py` and in `SETTINGS`
-2. For a choice: an `EcovacsExtraSelectEntityDescription` in `select.py` (`values` maps each option to the fields, `keep` lists the fields to send back unchanged)
+2. For a choice: an `EcovacsExtraSelectEntityDescription` in `select.py` (`values` maps each option to the fields, `keep` lists the fields to send back unchanged). For on/off: an `EcovacsExtraSwitchEntityDescription` in `switch.py`
 3. Icon in `icons.json`, texts in `translations/en.json` and `translations/it.json`
 4. The answer in `FakeRobot.settings` (`tests/conftest.py`) and a case in `test_selects`
 

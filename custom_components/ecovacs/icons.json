@@ -155,17 +155,23 @@
       "drying_duration": {
         "default": "mdi:fan-clock"
       },
+      "dust_collection_power": {
+        "default": "mdi:weather-windy"
+      },
       "efficiency_mode": {
         "default": "mdi:leaf"
       },
       "mop_extension": {
         "default": "mdi:border-outside"
       },
+      "mop_wash_frequency": {
+        "default": "mdi:timer-refresh-outline"
+      },
       "obstacle_sensitivity": {
         "default": "mdi:eye-settings"
       },
-      "wash_temperature": {
-        "default": "mdi:thermometer-water"
+      "wash_method": {
+        "default": "mdi:washing-machine"
       },
       "water_amount": {
         "default": "mdi:water"
@@ -336,8 +342,20 @@
       "carpet_auto_fan_boost": {
         "default": "mdi:fan-auto"
       },
+      "carpet_cleaning_fine": {
+        "default": "mdi:rug"
+      },
+      "carpet_cleaning_first": {
+        "default": "mdi:rug"
+      },
+      "carpet_recognition_sensitivity": {
+        "default": "mdi:rug"
+      },
       "child_lock": {
         "default": "mdi:teddy-bear"
+      },
+      "clean_along_floor": {
+        "default": "mdi:floor-plan"
       },
       "clean_preference": {
         "default": "mdi:broom"
@@ -351,8 +369,23 @@
       "do_not_disturb": {
         "default": "mdi:minus-circle"
       },
+      "cleaning_solution_dosing": {
+        "default": "mdi:bottle-tonic"
+      },
+      "energy_saving_charging": {
+        "default": "mdi:battery-clock"
+      },
+      "extreme_passage": {
+        "default": "mdi:arrow-collapse-vertical"
+      },
       "move_up_warning": {
         "default": "mdi:arrow-up-bold-box-outline"
+      },
+      "night_vision_light": {
+        "default": "mdi:lightbulb-night"
+      },
+      "run_without_water": {
+        "default": "mdi:water-off"
       },
       "safe_protect": {
         "default": "mdi:shield-half-full"
@@ -369,6 +402,12 @@
         "default": "mdi:clock-end"
       },
       "do_not_disturb_start": {
+        "default": "mdi:clock-start"
+      },
+      "energy_saving_charging_end": {
+        "default": "mdi:clock-end"
+      },
+      "energy_saving_charging_start": {
         "default": "mdi:clock-start"
       }
     }

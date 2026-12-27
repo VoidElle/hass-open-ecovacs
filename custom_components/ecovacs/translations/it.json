@@ -179,11 +179,11 @@
             "auto_empty": {
                 "name": "Frequenza di svuotamento automatico",
                 "state": {
-                    "auto": "Automatico",
+                    "auto": "Standard",
                     "min_10": "10 minuti",
                     "min_15": "15 minuti",
                     "min_25": "25 minuti",
-                    "smart": "Intelligente"
+                    "smart": "Alta frequenza"
                 }
             },
             "cleaning_speed": {
@@ -202,12 +202,28 @@
                     "hours_4": "4 ore"
                 }
             },
+            "dust_collection_power": {
+                "name": "Potenza di raccolta della polvere",
+                "state": {
+                    "silent": "Silenzioso",
+                    "standard": "Standard"
+                }
+            },
             "mop_extension": {
                 "name": "Lavaggio bordi",
                 "state": {
                     "extreme": "Estremo",
                     "off": "Spento",
                     "standard": "Standard"
+                }
+            },
+            "mop_wash_frequency": {
+                "name": "Frequenza del lavaggio automatico del mocio",
+                "state": {
+                    "min_10": "10 minuti",
+                    "min_15": "15 minuti",
+                    "min_25": "25 minuti",
+                    "per_room": "Per stanza"
                 }
             },
             "obstacle_sensitivity": {
@@ -217,13 +233,12 @@
                     "standard": "Standard"
                 }
             },
-            "wash_temperature": {
-                "name": "Temperatura lavaggio mocio",
+            "wash_method": {
+                "name": "Metodo di lavaggio dei panni",
                 "state": {
-                    "cold": "Fredda",
-                    "hot": "Calda",
-                    "max": "Massima",
-                    "warm": "Tiepida"
+                    "deep": "Profonda",
+                    "eco": "Eco",
+                    "standard": "Standard"
                 }
             },
             "water_amount": {
@@ -369,17 +384,44 @@
             "carpet_auto_fan_boost": {
                 "name": "Aspirazione automatica potenziata del tappeto"
             },
+            "carpet_cleaning_fine": {
+                "name": "Pulizia fine dei tappeti"
+            },
+            "carpet_cleaning_first": {
+                "name": "Pulizia dei tappeti per prima"
+            },
+            "carpet_recognition_sensitivity": {
+                "name": "Riconoscimento del tappeto: Sensibilità"
+            },
             "child_lock": {
                 "name": "Blocco bambini"
             },
+            "clean_along_floor": {
+                "name": "Pulisci lungo il pavimento"
+            },
             "clean_preference": {
                 "name": "Preferenza di pulizia"
+            },
+            "cleaning_solution_dosing": {
+                "name": "Aggiunta soluzione detergente"
             },
             "continuous_cleaning": {
                 "name": "Pulizia continua"
             },
             "do_not_disturb": {
                 "name": "Non disturbare"
+            },
+            "energy_saving_charging": {
+                "name": "Ricarica a risparmio energetico"
+            },
+            "extreme_passage": {
+                "name": "Passaggio estremo"
+            },
+            "night_vision_light": {
+                "name": "Luce supplementare per visione notturna"
+            },
+            "run_without_water": {
+                "name": "Funzionamento forzato senza acqua"
             },
             "true_detect": {
                 "name": "Rilevamento effettivo"
@@ -394,6 +436,12 @@
             },
             "do_not_disturb_start": {
                 "name": "Inizio non disturbare"
+            },
+            "energy_saving_charging_end": {
+                "name": "Fine ricarica a risparmio energetico"
+            },
+            "energy_saving_charging_start": {
+                "name": "Inizio ricarica a risparmio energetico"
             }
         },
         "vacuum": {

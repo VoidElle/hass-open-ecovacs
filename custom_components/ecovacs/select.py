@@ -26,6 +26,7 @@ from .entity import (
     async_add_extra_entities,
 )
 from .extras import (
+    AUTO_EMPTY,
     CLEANING_SPEED,
     DRYING_DURATION,
     MOP_EXTENSION,
@@ -102,6 +103,8 @@ class EcovacsExtraSelectEntityDescription(SelectEntityDescription):
     values: Mapping[str, Mapping[str, int]]
     # Values to send back unchanged, if the robot reported them
     keep: tuple[str, ...] = ()
+    # Brings the values of the robot into the form of ``values``
+    read_fn: Callable[[Mapping[str, Any]], Mapping[str, Any]] = lambda data: data
 
 
 EXTRA_ENTITY_DESCRIPTIONS = (
@@ -115,18 +118,33 @@ EXTRA_ENTITY_DESCRIPTIONS = (
         key="cleaning_speed",
         translation_key="cleaning_speed",
     ),
+    # The washing method, not a temperature. The key is kept for the unique id.
+    # The meaning of the values is inferred
     EcovacsExtraSelectEntityDescription(
         setting=WASH_INFO,
-        values={
-            "cold": {"mode": 0},
-            "warm": {"mode": 1},
-            "hot": {"mode": 2},
-            "max": {"mode": 3},
-        },
+        values={"eco": {"mode": 0}, "standard": {"mode": 1}, "deep": {"mode": 2}},
         # deebot-client expects the interval in this command
         keep=("interval",),
         key="wash_temperature",
-        translation_key="wash_temperature",
+        translation_key="wash_method",
+    ),
+    # "wiseMode" 1 for per room is inferred. Another robot reports it as
+    # "roomwise" (deebot-client issue #555)
+    EcovacsExtraSelectEntityDescription(
+        setting=WASH_INFO,
+        values={
+            "per_room": {"wiseMode": 1},
+            "min_10": {"wiseMode": 0, "interval": 10},
+            "min_15": {"wiseMode": 0, "interval": 15},
+            "min_25": {"wiseMode": 0, "interval": 25},
+        },
+        keep=("interval",),
+        read_fn=lambda data: {
+            **data,
+            "wiseMode": data.get("roomwise", data.get("wiseMode", 0)),
+        },
+        key="mop_wash_frequency",
+        translation_key="mop_wash_frequency",
     ),
     EcovacsExtraSelectEntityDescription(
         setting=DRYING_DURATION,
@@ -155,6 +173,14 @@ EXTRA_ENTITY_DESCRIPTIONS = (
         keep=("enable",),
         key="obstacle_sensitivity",
         translation_key="obstacle_sensitivity",
+    ),
+    # The meaning of "intensity" is inferred
+    EcovacsExtraSelectEntityDescription(
+        setting=AUTO_EMPTY,
+        values={"standard": {"intensity": 1}, "silent": {"intensity": 0}},
+        keep=("enable", "frequency"),
+        key="dust_collection_power",
+        translation_key="dust_collection_power",
     ),
 )
 
@@ -316,11 +342,12 @@ class EcovacsExtraSelectEntity(EcovacsExtraEntity, SelectEntity):
     @override
     def current_option(self) -> str | None:
         """Return the option that matches the values of the robot."""
+        data = self.entity_description.read_fn(self._data)
         return next(
             (
                 option
                 for option, values in self.entity_description.values.items()
-                if values.items() <= self._data.items()
+                if values.items() <= data.items()
             ),
             None,
         )
@@ -328,12 +355,6 @@ class EcovacsExtraSelectEntity(EcovacsExtraEntity, SelectEntity):
     @override
     async def async_select_option(self, option: str) -> None:
         """Change the selected option."""
-        if self.entity_description.keep:
-            # Other entities change these values without the robot telling
-            await self._extras.async_refresh(self.entity_description.setting)
-        kept = {
-            key: self._data[key]
-            for key in self.entity_description.keep
-            if key in self._data
-        }
-        await self._async_set({**kept, **self.entity_description.values[option]})
+        await self._async_set(
+            dict(self.entity_description.values[option]), self.entity_description.keep
+        )

@@ -11,22 +11,28 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .controller import EcovacsConfigEntry
 from .entity import EcovacsExtraEntity, async_add_extra_entities
-from .extras import DO_NOT_DISTURB
+from .extras import CHARGE_TIME, DO_NOT_DISTURB, Setting
 
 
 @dataclass(kw_only=True, frozen=True)
 class EcovacsTimeEntityDescription(TimeEntityDescription):
     """Ecovacs time entity description."""
 
+    setting: Setting
     field: str
 
 
 ENTITY_DESCRIPTIONS = tuple(
     EcovacsTimeEntityDescription(
+        setting=setting,
         field=field,
-        key=f"do_not_disturb_{field}",
-        translation_key=f"do_not_disturb_{field}",
+        key=f"{name}_{field}",
+        translation_key=f"{name}_{field}",
         entity_category=EntityCategory.CONFIG,
+    )
+    for name, setting in (
+        ("do_not_disturb", DO_NOT_DISTURB),
+        ("energy_saving_charging", CHARGE_TIME),
     )
     for field in ("start", "end")
 )
@@ -42,14 +48,14 @@ async def async_setup_entry(
         async_add_extra_entities(
             config_entry.runtime_data,
             async_add_entities,
-            EcovacsDoNotDisturbTime,
-            DO_NOT_DISTURB,
+            EcovacsExtraTime,
+            description.setting,
             description,
         )
 
 
-class EcovacsDoNotDisturbTime(EcovacsExtraEntity, TimeEntity):
-    """Start or end of the do not disturb period."""
+class EcovacsExtraTime(EcovacsExtraEntity, TimeEntity):
+    """Start or end of a period."""
 
     entity_description: EcovacsTimeEntityDescription
 
@@ -67,6 +73,6 @@ class EcovacsDoNotDisturbTime(EcovacsExtraEntity, TimeEntity):
     async def async_set_value(self, value: time) -> None:
         """Change the time, keeping the rest."""
         await self._async_set(
-            {key: self._data[key] for key in ("enable", "start", "end")}
-            | {self.entity_description.field: f"{value.hour}:{value.minute}"}
+            {self.entity_description.field: f"{value.hour}:{value.minute}"},
+            ("enable", "start", "end"),
         )

@@ -22,7 +22,15 @@ from .entity import (
     EcovacsExtraEntity,
     async_add_extra_entities,
 )
-from .extras import DO_NOT_DISTURB
+from .extras import (
+    CHARGE_TIME,
+    CLEANING_SOLUTION,
+    DO_NOT_DISTURB,
+    FILL_LIGHT,
+    SWITCH_STATES,
+    WASH_INFO,
+    Setting,
+)
 from .util import get_supported_entities
 
 
@@ -140,10 +148,68 @@ ENTITY_DESCRIPTIONS: tuple[EcovacsSwitchEntityDescription, ...] = (
     ),
 )
 
-DO_NOT_DISTURB_DESCRIPTION = SwitchEntityDescription(
-    key="do_not_disturb",
-    translation_key="do_not_disturb",
-    entity_category=EntityCategory.CONFIG,
+
+@dataclass(kw_only=True, frozen=True)
+class EcovacsExtraSwitchEntityDescription(SwitchEntityDescription):
+    """Description of a switch for a setting deebot-client does not know."""
+
+    entity_category: EntityCategory | None = EntityCategory.CONFIG
+    setting: Setting
+    # The value that is switched
+    field: str = "enable"
+    # Values to send back unchanged, if the robot reported them
+    keep: tuple[str, ...] = ()
+
+
+EXTRA_ENTITY_DESCRIPTIONS = (
+    EcovacsExtraSwitchEntityDescription(
+        setting=DO_NOT_DISTURB,
+        keep=("start", "end"),
+        key="do_not_disturb",
+        translation_key="do_not_disturb",
+    ),
+    EcovacsExtraSwitchEntityDescription(
+        setting=CHARGE_TIME,
+        keep=("start", "end"),
+        key="energy_saving_charging",
+        translation_key="energy_saving_charging",
+    ),
+    EcovacsExtraSwitchEntityDescription(
+        setting=CLEANING_SOLUTION,
+        key="cleaning_solution_dosing",
+        translation_key="cleaning_solution_dosing",
+    ),
+    # "workMode" as the night vision light is inferred
+    EcovacsExtraSwitchEntityDescription(
+        setting=FILL_LIGHT,
+        field="workMode",
+        keep=("level", "videoMode"),
+        key="night_vision_light",
+        translation_key="night_vision_light",
+    ),
+    # "dryMop" as the forced run without water is inferred
+    EcovacsExtraSwitchEntityDescription(
+        setting=WASH_INFO,
+        field="dryMop",
+        keep=("interval",),
+        key="run_without_water",
+        translation_key="run_without_water",
+    ),
+    *(
+        EcovacsExtraSwitchEntityDescription(
+            setting=SWITCH_STATES[name],
+            field=name,
+            key=key,
+            translation_key=key,
+        )
+        for name, key in (
+            ("floorDirectionClean", "clean_along_floor"),
+            ("extremePassage", "extreme_passage"),
+            ("carpetCleaningFirst", "carpet_cleaning_first"),
+            ("carpetCleaningFine", "carpet_cleaning_fine"),
+            ("ultrasonicRecognizeLevel", "carpet_recognition_sensitivity"),
+        )
+    ),
 )
 
 
@@ -159,13 +225,14 @@ async def async_setup_entry(
     )
     if entities:
         async_add_entities(entities)
-    async_add_extra_entities(
-        controller,
-        async_add_entities,
-        EcovacsDoNotDisturbSwitch,
-        DO_NOT_DISTURB,
-        DO_NOT_DISTURB_DESCRIPTION,
-    )
+    for description in EXTRA_ENTITY_DESCRIPTIONS:
+        async_add_extra_entities(
+            controller,
+            async_add_entities,
+            EcovacsExtraSwitch,
+            description.setting,
+            description,
+        )
 
 
 class EcovacsSwitchEntity(
@@ -206,31 +273,29 @@ class EcovacsSwitchEntity(
         )
 
 
-class EcovacsDoNotDisturbSwitch(EcovacsExtraEntity, SwitchEntity):
-    """Switch for the do not disturb period."""
+class EcovacsExtraSwitch(EcovacsExtraEntity, SwitchEntity):
+    """Switch for a setting deebot-client does not know."""
+
+    entity_description: EcovacsExtraSwitchEntityDescription
 
     @property
     @override
     def is_on(self) -> bool:
-        """Return if the period is used."""
-        return self._data["enable"] in (1, True)
+        """Return if the robot has it on."""
+        return self._data[self.entity_description.field] in (1, True)
 
-    async def _async_enable(self, enable: int) -> None:
-        """Turn the period on or off, keeping its times."""
+    async def _async_switch(self, value: int) -> None:
+        """Turn it on or off."""
         await self._async_set(
-            {
-                "enable": enable,
-                "start": self._data["start"],
-                "end": self._data["end"],
-            }
+            {self.entity_description.field: value}, self.entity_description.keep
         )
 
     @override
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Turn the entity on."""
-        await self._async_enable(1)
+        await self._async_switch(1)
 
     @override
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Turn the entity off."""
-        await self._async_enable(0)
+        await self._async_switch(0)

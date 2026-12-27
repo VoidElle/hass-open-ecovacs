@@ -16,10 +16,22 @@ entities, dashboards and automations stay as they are.
   While such a cleaning runs, start does not replace it with one of the whole
   home: it shows an error, or resumes it if paused (not yet verified on a
   real robot).
-- **Settings that only the app had**: cleaning speed, mop wash temperature,
+- **Settings that only the app had**: cleaning speed, mop washing method,
   drying duration, edge mopping, obstacle sensitivity, do not disturb, voice
   assistant and automatic firmware update. Entities only appear for what the
   robot answers.
+- **More settings of the app**: cleaning along the floor direction, extreme
+  passage, carpets first, fine carpet cleaning, carpet recognition sensitivity,
+  night vision fill light, dust collection power, forced operation without
+  water, mop auto-wash frequency, energy saving charging and cleaning solution
+  dosing. The commands were
+  seen from the app, but none of these entities was tried on a real robot, and
+  the meaning of several values is inferred (see
+  [APP_FEATURES.md](APP_FEATURES.md)). A change made in the app shows up only
+  if the robot reports it on its own, otherwise after a reload or the action
+  `homeassistant.update_entity`.
+  The former "mop wash temperature" select is the washing method: automations
+  that use its old options `cold`, `warm`, `hot` or `max` have to be changed.
 - **Current room**: a sensor with the name of the room the robot is in, unknown
   outside of all rooms.
 - **Job**: sensors for the progress of the cleaning and of the mop washing and

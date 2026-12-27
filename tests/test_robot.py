@@ -116,9 +116,27 @@ async def test_rejected_and_offline(hass: HomeAssistant, robot: FakeRobot) -> No
         ("cleaning_speed", "standard", "deep", ("setCustomAreaMode", {"sweepMode": 1})),
         (
             "wash_temperature",
-            "warm",
-            "hot",
+            "standard",
+            "deep",
             ("setWashInfo", {"mode": 2, "interval": 15}),
+        ),
+        (
+            "mop_wash_frequency",
+            "min_15",
+            "per_room",
+            ("setWashInfo", {"wiseMode": 1, "interval": 15}),
+        ),
+        (
+            "mop_wash_frequency",
+            "min_15",
+            "min_25",
+            ("setWashInfo", {"wiseMode": 0, "interval": 25}),
+        ),
+        (
+            "dust_collection_power",
+            "standard",
+            "silent",
+            ("setAutoEmpty", {"enable": 1, "frequency": "auto", "intensity": 0}),
         ),
         (
             "drying_duration",
@@ -218,6 +236,135 @@ async def test_do_not_disturb(hass: HomeAssistant, robot: FakeRobot) -> None:
     assert value(hass, "time", "do_not_disturb_end") == "07:30:00"
 
 
+async def switch(hass: HomeAssistant, key: str, service: str = "turn_on") -> None:
+    """Switch something."""
+    await hass.services.async_call(
+        "switch", service, {"entity_id": entity(hass, "switch", key)}, blocking=True
+    )
+
+
+@pytest.mark.parametrize(
+    ("key", "name"),
+    [
+        ("clean_along_floor", "floorDirectionClean"),
+        ("extreme_passage", "extremePassage"),
+        ("carpet_cleaning_first", "carpetCleaningFirst"),
+        ("carpet_cleaning_fine", "carpetCleaningFine"),
+    ],
+)
+async def test_switch_state(
+    hass: HomeAssistant, mqtt: AsyncMock, robot: FakeRobot, key: str, name: str
+) -> None:
+    """Every name has a switch that reads, sets and follows the robot."""
+    before = robot.settings["SwitchState"][name]
+    assert value(hass, "switch", key) == ("on" if before else "off")
+    await switch(hass, key, "turn_off" if before else "turn_on")
+    assert ("setSwitchState", {name: 1 - before}) in robot.sent
+    assert value(hass, "switch", key) == ("off" if before else "on")
+    robot.push(mqtt, "onSwitchState", {name: before})
+    await hass.async_block_till_done()
+    assert value(hass, "switch", key) == ("on" if before else "off")
+
+
+@pytest.mark.usefixtures("mqtt")
+async def test_switch_the_robot_lacks(hass: HomeAssistant) -> None:
+    """A name the robot does not answer gets no entity."""
+    assert not er.async_get(hass).async_get_entity_id(
+        "switch", "ecovacs", "robot-id_carpet_recognition_sensitivity"
+    )
+
+
+@pytest.mark.usefixtures("mqtt")
+@pytest.mark.parametrize(
+    ("key", "setting", "changed", "sent"),
+    [
+        (
+            "night_vision_light",
+            "FillLight",
+            {"level": 2, "videoMode": 0},
+            ("setFillLight", {"level": 2, "videoMode": 0, "workMode": 1}),
+        ),
+        (
+            "run_without_water",
+            "WashInfo",
+            {"interval": 25},
+            ("setWashInfo", {"interval": 25, "dryMop": 1}),
+        ),
+        (
+            "energy_saving_charging",
+            "ChargeTime",
+            {"end": "7:0"},
+            ("setChargeTime", {"enable": 1, "start": "22:0", "end": "7:0"}),
+        ),
+    ],
+)
+async def test_switch_keeps_fresh_values(
+    hass: HomeAssistant,
+    robot: FakeRobot,
+    key: str,
+    setting: str,
+    changed: dict,
+    sent: tuple,
+) -> None:
+    """The other values are read again before they are sent back."""
+    assert value(hass, "switch", key) == "off"
+    robot.settings[setting] |= changed
+    await switch(hass, key)
+    assert sent in robot.sent
+    assert value(hass, "switch", key) == "on"
+
+
+async def test_cleaning_solution_switch(
+    hass: HomeAssistant, mqtt: AsyncMock, robot: FakeRobot
+) -> None:
+    """The dosing of the cleaning solution is set and follows the robot."""
+    await switch(hass, "cleaning_solution_dosing")
+    assert ("setCfState", {"enable": 1}) in robot.sent
+    assert value(hass, "switch", "cleaning_solution_dosing") == "on"
+    robot.push(mqtt, "onCfState", {"enable": 0})
+    await hass.async_block_till_done()
+    assert value(hass, "switch", "cleaning_solution_dosing") == "off"
+
+
+@pytest.mark.usefixtures("mqtt")
+async def test_refused_switch(hass: HomeAssistant, robot: FakeRobot) -> None:
+    """A refusal reaches the user and the switch stays."""
+    robot.rejected["setSwitchState"] = (20012, "no")
+    with pytest.raises(HomeAssistantError):
+        await switch(hass, "carpet_cleaning_first")
+    assert value(hass, "switch", "carpet_cleaning_first") == "off"
+
+
+@pytest.mark.usefixtures("mqtt")
+async def test_energy_saving_times(hass: HomeAssistant, robot: FakeRobot) -> None:
+    """The charging period has two times, written like do not disturb."""
+    assert value(hass, "time", "energy_saving_charging_start") == "22:00:00"
+    await hass.services.async_call(
+        "time",
+        "set_value",
+        {
+            "entity_id": entity(hass, "time", "energy_saving_charging_end"),
+            "time": "07:00:00",
+        },
+        blocking=True,
+    )
+    assert robot.settings["ChargeTime"] == {"enable": 0, "start": "22:0", "end": "7:0"}
+
+
+async def test_auto_empty_stays_official(
+    hass: HomeAssistant, mqtt: AsyncMock, robot: FakeRobot
+) -> None:
+    """The entities of deebot-client read auto empty with its new field."""
+    assert value(hass, "select", "auto_empty") == "auto"
+    assert value(hass, "switch", "auto_empty") == "on"
+    data = {"enable": 0, "frequency": "smart", "intensity": 0}
+    robot.push(mqtt, "onAutoEmpty", data)
+    await hass.async_block_till_done()
+    assert value(hass, "select", "auto_empty") == "smart"
+    assert value(hass, "switch", "auto_empty") == "off"
+    assert value(hass, "select", "dust_collection_power") == "silent"
+
+
 @pytest.mark.usefixtures("mqtt")
 @pytest.mark.parametrize(("key", "kind"), [("wash_mop", 4), ("dry_mop", 2)])
 async def test_stop_station(
@@ -264,7 +411,7 @@ async def test_messages_and_station_error(
     hass: HomeAssistant, mqtt: AsyncMock, robot: FakeRobot
 ) -> None:
     """Changes made in the app and station errors arrive on their own."""
-    robot.push(mqtt, "onWashInfo", {"mode": 3})
+    robot.push(mqtt, "onWashInfo", {"mode": 2})
     robot.push(mqtt, "onSomethingNew", {"x": 1})
     assert value(hass, "sensor", "station_error") == "0"
     robot.push(
@@ -273,7 +420,7 @@ async def test_messages_and_station_error(
         {"content": {"error": [314, 318], "type": 0}, "state": 0},
     )
     await hass.async_block_till_done()
-    assert value(hass, "select", "wash_temperature") == "max"
+    assert value(hass, "select", "wash_temperature") == "deep"
     state = hass.states.get(entity(hass, "sensor", "station_error"))
     assert state.state == "318"
     assert state.attributes["description"] == "Serbatoio acqua sporca pieno"

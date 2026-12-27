@@ -163,9 +163,15 @@ class EcovacsExtraEntity(EcovacsEntity[None]):
         """Return the values the robot sent last."""
         return self._extras.data[self._setting]
 
-    async def _async_set(self, args: dict[str, Any]) -> None:
-        """Change the setting."""
-        await self._extras.async_set(self._setting, args)
+    async def _async_set(
+        self, args: dict[str, Any], keep: tuple[str, ...] = ()
+    ) -> None:
+        """Change the setting, sending back the values to keep."""
+        if keep:
+            # Others change these values without the robot telling
+            await self._extras.async_refresh(self._setting)
+        kept = {key: self._data[key] for key in keep if key in self._data}
+        await self._extras.async_set(self._setting, kept | args)
 
     @override
     async def async_added_to_hass(self) -> None:
@@ -197,6 +203,10 @@ def async_add_extra_entities(
 
         @callback
         def add(device: Device = device, extras: DeviceExtras = extras) -> None:
+            # An entity of one value needs the robot to report that value
+            field = getattr(entity_description, "field", None)
+            if field is not None and field not in extras.data[setting]:
+                return
             async_add_entities(
                 [entity_class(device, extras, setting, entity_description)]
             )
