@@ -1,7 +1,7 @@
 """Live view with sound and microphone for one browser.
 
 The browser connects to the robot itself, Home Assistant only passes the
-signalling on. The video session of the robot is opened like in ``live_view``.
+signalling on. The protocol is in ``live_view``.
 
 Importing this module needs LIVE_VIEW_REQUIREMENTS.
 """
@@ -11,7 +11,7 @@ from collections.abc import Awaitable, Callable
 import contextlib
 import json
 import logging
-from typing import Any
+from typing import TYPE_CHECKING, Any
 import uuid
 
 from webrtc_models import RTCIceCandidateInit
@@ -23,8 +23,12 @@ from homeassistant.components.camera import (
     WebRTCError,
     WebRTCSendMessage,
 )
+from homeassistant.util.ssl import get_default_context
 
 from . import live_view
+
+if TYPE_CHECKING:
+    from .live_view_runtime import LiveViewRuntime
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -34,13 +38,35 @@ _WIRE_LOGGER.setLevel(logging.INFO)
 
 ANSWER_TIMEOUT = 30
 
+_KINDS = ("audio", "video", "application")
+_DIRECTIONS = ("sendrecv", "recvonly", "sendonly", "inactive")
+
+
+def _media_summary(sdp: str) -> str:
+    """Return kind, direction and port 0 of each media, nothing else of the SDP."""
+    default = "sendrecv"
+    media: list[list[str]] = []
+    for line in sdp.splitlines():
+        if line.startswith("m="):
+            kind, _, port = line[2:].partition(" ")
+            off = " port 0" if port.split(" ")[0] == "0" else ""
+            media.append([kind if kind in _KINDS else "other", "", off])
+        elif line.startswith("a=") and line[2:] in _DIRECTIONS:
+            if media:
+                media[-1][1] = line[2:]
+            else:
+                default = line[2:]
+    return ", ".join(
+        f"{kind} {direction or default}{off}" for kind, direction, off in media
+    )
+
 
 class LiveViewWebRTCSession:
     """Signalling between one browser and one robot."""
 
     def __init__(
         self,
-        manager: live_view.LiveViewManager,
+        runtime: LiveViewRuntime,
         robot: dict[str, Any],
         session_id: str,
         offer_sdp: str,
@@ -52,9 +78,7 @@ class LiveViewWebRTCSession:
         """Start the session."""
         self.session_id = session_id
         self.answered = False
-        # Ends the pings of the manager
-        self.stop_event = asyncio.Event()
-        self._manager = manager
+        self._runtime = runtime
         self._robot = robot
         self._offer_sdp = offer_sdp
         self._send_message = send_message
@@ -79,7 +103,6 @@ class LiveViewWebRTCSession:
 
     def close(self) -> asyncio.Task[None]:
         """Close at once. The task ends when everything is cleaned up."""
-        self.stop_event.set()
         if not self._closed:
             # A second cancel would interrupt the cleanup
             self._closed = True
@@ -87,27 +110,27 @@ class LiveViewWebRTCSession:
         return self._task
 
     async def _run(self) -> None:
-        websocket = sender = None
+        websocket = sender = pinger = None
         try:
             async with asyncio.timeout(ANSWER_TIMEOUT) as deadline:
                 await self._prepare()
-                manager = self._manager
-                credentials = await manager.get_credentials()
+                runtime = self._runtime
+                credentials = await runtime.get_credentials()
                 info = await live_view.async_start_watch(
-                    manager.http,
-                    rest_config=manager.rest_config,
-                    login_client_id=manager.login_client_id,
+                    runtime.http,
+                    rest_config=runtime.rest_config,
+                    login_client_id=runtime.login_client_id,
                     credentials=credentials,
-                    country=manager.country,
-                    pin=manager.pin,
+                    country=runtime.country,
+                    pin=runtime.pin,
                     robot=self._robot,
                 )
                 await live_view.async_send_app_ping(
-                    manager.http, credentials=credentials, robot=self._robot
+                    runtime.http, credentials=credentials, robot=self._robot
                 )
-                manager._keep_alive(self._robot, self)
-                arn = await live_view._describe_channel(manager.http, info)
-                endpoint, _ = await live_view._endpoints(manager.http, info, arn)
+                pinger = asyncio.create_task(self._keep_alive())
+                arn = await live_view._describe_channel(runtime.http, info)
+                endpoint, _ = await live_view._endpoints(runtime.http, info, arn)
                 websocket = await websockets.connect(
                     live_view._signed_wss(info, arn, endpoint),
                     ping_interval=20,
@@ -115,8 +138,11 @@ class LiveViewWebRTCSession:
                     close_timeout=10,
                     max_size=8 * 1024 * 1024,
                     logger=_WIRE_LOGGER,
+                    # Without it the certificates are loaded in the event loop
+                    ssl=get_default_context(),
                 )
-                # As the browser made it: rewriting would renumber its codecs
+                _LOGGER.debug("Offer: %s", _media_summary(self._offer_sdp))
+                # As the browser made it: the codec numbers have to stay its own
                 await websocket.send(
                     live_view._message(
                         "SDP_OFFER",
@@ -137,7 +163,8 @@ class LiveViewWebRTCSession:
                 await asyncio.Event().wait()
         except Exception as err:
             # Not the text of the error: it can hold signed URLs
-            _LOGGER.warning("The live video with audio failed (%s)", type(err).__name__)
+            _LOGGER.warning("The live view failed (%s)", type(err).__name__)
+            self._runtime.errors[self._robot["did"]] = type(err).__name__
             self._send_message(
                 WebRTCError(
                     "webrtc_offer_failed",
@@ -146,14 +173,27 @@ class LiveViewWebRTCSession:
                 )
             )
         finally:
-            self.stop_event.set()
-            if sender is not None:
-                sender.cancel()
-                await asyncio.wait([sender])
+            if tasks := [task for task in (pinger, sender) if task is not None]:
+                for task in tasks:
+                    task.cancel()
+                await asyncio.wait(tasks)
             if websocket is not None:
                 with contextlib.suppress(Exception):
                     await websocket.close()
             self._on_end(self)
+
+    async def _keep_alive(self) -> None:
+        """Repeat the start ping: without it the robot turns its camera off."""
+        while True:
+            await asyncio.sleep(live_view.KEEP_ALIVE_SECONDS)
+            try:
+                await live_view.async_send_app_ping(
+                    self._runtime.http,
+                    credentials=await self._runtime.get_credentials(),
+                    robot=self._robot,
+                )
+            except Exception as err:
+                _LOGGER.debug("Live view keep alive failed (%s)", type(err).__name__)
 
     async def _send_candidates(self, websocket: Any) -> None:
         with contextlib.suppress(websockets.ConnectionClosed):
@@ -176,12 +216,14 @@ class LiveViewWebRTCSession:
                     elif candidate.candidate:
                         self._early.append(WebRTCCandidate(candidate))
                 elif not self.answered:
-                    self._send_message(WebRTCAnswer(str(payload["sdp"])))
+                    answer = str(payload["sdp"])
+                    _LOGGER.debug("Answer: %s", _media_summary(answer))
+                    self._send_message(WebRTCAnswer(answer))
                     self.answered = True
                     for early in self._early:
                         self._send_message(early)
                     self._early.clear()
-                    self._manager._notify()
+                    self._runtime.notify()
         except Exception as err:
             _LOGGER.debug(
                 "Ignoring a malformed signalling message (%s)", type(err).__name__

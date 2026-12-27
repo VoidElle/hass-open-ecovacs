@@ -30,15 +30,20 @@ entities, dashboards and automations stay as they are.
 - **Distance from station**: a diagnostic sensor, disabled by default.
 - **Errors of the station**, such as a full dirty water tank, and error
   descriptions in Italian.
-- **Live view with audio** (experimental, disabled by default): a second camera
-  where the browser connects to the robot itself, for less delay, sound and the
-  microphone. Needs the video PIN below. Not tried on a real robot yet. The
-  microphone also needs HTTPS and the preview feature "Two-way audio" of Home
-  Assistant. It does not run together with the normal live view.
 - **Live view** (optional): enter the video PIN of the Ecovacs app in the
-  options of the integration. The needed libraries are only installed then.
-  It runs while the video is open: it starts with the first viewer, connects
-  again when it is interrupted, and stops when the last viewer leaves.
+  options of the integration. The needed library is only installed then. The
+  browser connects to the robot itself (WebRTC) and Home Assistant only passes
+  the signalling on, so the delay is small. Works on the T50 PRO OMNI Gen3, also
+  over a mobile network, without a TURN server.
+  The camera of the robot runs only while the video is open. A second browser
+  takes the video over from the first.
+  Because the video does not pass through Home Assistant, the still picture of
+  the camera (also for snapshots) is an empty one: set a dashboard card to the
+  "live" camera view to see the video in it.
+- **Sound and microphone** of the live view are not confirmed yet. Dashboard
+  cards always play muted: sound and the microphone button exist only in the
+  more-info dialog of the camera. The button also needs HTTPS and the preview
+  feature "Two-way audio" of Home Assistant.
 
 ## Installation
 

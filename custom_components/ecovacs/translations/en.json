@@ -165,9 +165,6 @@
         "camera": {
             "live_view": {
                 "name": "Live view"
-            },
-            "live_view_audio": {
-                "name": "Live video with audio"
             }
         },
         "event": {
@@ -556,7 +553,7 @@
                 "data_description": {
                     "live_view_pin": "The PIN the Ecovacs app asks for before it shows the video. Leave it empty to turn the live view off."
                 },
-                "description": "The live view is optional and needs the video PIN you set in the Ecovacs app. The first time, its libraries are installed, which can take a few minutes.",
+                "description": "The live view is optional and needs the video PIN you set in the Ecovacs app. The first time, its library is installed if needed.",
                 "title": "Live view"
             }
         }

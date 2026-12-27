@@ -17,7 +17,7 @@ CONF_VERIFY_MQTT_CERTIFICATE = "verify_mqtt_certificate"
 
 # Only installed when the live view is used, so that a failed installation
 # cannot keep the robot from working
-LIVE_VIEW_REQUIREMENTS = ["aiortc==1.16.0", "websockets>=15.0.1"]
+LIVE_VIEW_REQUIREMENTS = ["websockets>=15.0.1"]
 
 SUPPORTED_LIFESPANS = (
     LifeSpan.AIR_FRESHENER,

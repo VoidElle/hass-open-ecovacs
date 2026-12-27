@@ -123,7 +123,7 @@ class EcovacsDescriptionEntity[CapabilityEntityT](EcovacsEntity[CapabilityEntity
 class EcovacsLiveViewEntity(EcovacsEntity[None]):
     """Entity of the live view.
 
-    Also available while the robot is offline, to show the last picture.
+    Also available while the robot is offline.
     """
 
     _always_available = True
@@ -139,9 +139,7 @@ class EcovacsLiveViewEntity(EcovacsEntity[None]):
     async def async_added_to_hass(self) -> None:
         """Follow the live view."""
         await super().async_added_to_hass()
-        self.async_on_remove(
-            self._live_view.manager.subscribe(self.async_write_ha_state)
-        )
+        self.async_on_remove(self._live_view.subscribe(self.async_write_ha_state))
 
 
 class EcovacsExtraEntity(EcovacsEntity[None]):

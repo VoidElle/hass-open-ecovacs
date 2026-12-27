@@ -131,9 +131,6 @@
         "camera": {
             "live_view": {
                 "name": "Video dal vivo"
-            },
-            "live_view_audio": {
-                "name": "Video dal vivo con audio"
             }
         },
         "event": {
@@ -425,7 +422,7 @@
                 "data_description": {
                     "live_view_pin": "Il PIN che l'app Ecovacs chiede prima di mostrare il video. Lascialo vuoto per disattivare il video."
                 },
-                "description": "Il video dal vivo è facoltativo e richiede il PIN del video impostato nell'app Ecovacs. La prima volta vengono installate le librerie necessarie: può richiedere qualche minuto.",
+                "description": "Il video dal vivo è facoltativo e richiede il PIN del video impostato nell'app Ecovacs. La prima volta, se serve, viene installata la libreria necessaria.",
                 "title": "Video dal vivo"
             }
         }

@@ -1,8 +1,8 @@
 homeassistant==2026.12.3
 deebot-client==18.9.0
 py-sucks==0.9.11
-aiortc==1.16.0
 websockets>=15.0.1
+av==19.0.2
 numpy
 PyTurboJPEG
 pytest

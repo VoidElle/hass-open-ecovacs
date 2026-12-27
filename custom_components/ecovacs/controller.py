@@ -221,7 +221,6 @@ class EcovacsController:
             )
             return
         self.live_view = module.LiveViewRuntime(
-            self._hass,
             authenticator=self._authenticator,
             rest_config=self._rest_config,
             device_id=self._device_id,
