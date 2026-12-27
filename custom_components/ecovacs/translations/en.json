@@ -165,6 +165,9 @@
         "camera": {
             "live_view": {
                 "name": "Live view"
+            },
+            "live_view_audio": {
+                "name": "Live video with audio"
             }
         },
         "event": {

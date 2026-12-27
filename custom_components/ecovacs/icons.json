@@ -118,6 +118,9 @@
     "camera": {
       "live_view": {
         "default": "mdi:robot-vacuum"
+      },
+      "live_view_audio": {
+        "default": "mdi:video-wireless"
       }
     },
     "event": {

@@ -131,6 +131,9 @@
         "camera": {
             "live_view": {
                 "name": "Video dal vivo"
+            },
+            "live_view_audio": {
+                "name": "Video dal vivo con audio"
             }
         },
         "event": {

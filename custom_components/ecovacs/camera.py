@@ -13,8 +13,14 @@ from typing import TYPE_CHECKING, override
 
 from aiohttp import web
 from deebot_client.device import Device
+from webrtc_models import RTCIceCandidateInit
 
-from homeassistant.components.camera import Camera
+from homeassistant.components.camera import (
+    Camera,
+    CameraEntityCapabilities,
+    CameraEntityFeature,
+    WebRTCSendMessage,
+)
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
@@ -60,7 +66,9 @@ async def async_setup_entry(
         ):
             registry.async_remove(entity_id)
     async_add_entities(
-        EcovacsLiveCamera(device, live_view) for device, _ in controller.extras
+        camera(device, live_view)
+        for device, _ in controller.extras
+        for camera in (EcovacsLiveCamera, EcovacsWebRTCCamera)
     )
 
 
@@ -219,3 +227,63 @@ class EcovacsLiveCamera(EcovacsLiveViewEntity, Camera):
                 pass
 
         return response
+
+
+class EcovacsWebRTCCamera(EcovacsLiveViewEntity, Camera):
+    """Live view with sound and microphone, from the robot to the browser."""
+
+    # Not proven on a real robot yet
+    _attr_entity_registry_enabled_default = False
+    _attr_supported_features = CameraEntityFeature.STREAM
+    # Shows the microphone, with the two-way audio preview feature of Home Assistant
+    _attr_camera_entity_capabilities = CameraEntityCapabilities(two_way_audio=True)
+    # shortcut: no TURN server, so browsers that cannot reach the robot directly
+    # get no video. Add the ones of Kinesis when that turns out to happen; they
+    # need a network request, the client configuration is synchronous.
+
+    def __init__(self, device: Device, live_view: LiveViewRuntime) -> None:
+        """Initialize the camera."""
+        Camera.__init__(self)
+        EcovacsLiveViewEntity.__init__(self, device, live_view, "live_view_audio")
+
+    @property
+    @override
+    def is_streaming(self) -> bool:
+        """Return whether a browser is connected."""
+        return self._live_view.webrtc_streaming(self.did)
+
+    @override
+    async def async_camera_image(
+        self,
+        width: int | None = None,
+        height: int | None = None,
+    ) -> bytes:
+        """Return a picture without starting the camera of the robot."""
+        return self._live_view.manager.get_latest_image(self.did) or _IDLE_JPEG
+
+    @override
+    async def async_handle_async_webrtc_offer(
+        self, offer_sdp: str, session_id: str, send_message: WebRTCSendMessage
+    ) -> None:
+        """Start the camera of the robot for this browser."""
+        self._live_view.async_open_webrtc(self.did, session_id, offer_sdp, send_message)
+
+    @override
+    async def async_on_webrtc_candidate(
+        self, session_id: str, candidate: RTCIceCandidateInit
+    ) -> None:
+        """Pass a candidate of the browser to the robot."""
+        self._live_view.async_add_webrtc_candidate(self.did, session_id, candidate)
+
+    @callback
+    @override
+    def close_webrtc_session(self, session_id: str) -> None:
+        """Stop when the browser stops watching."""
+        self._live_view.close_webrtc(self.did, session_id)
+
+    @override
+    async def async_will_remove_from_hass(self) -> None:
+        """Stop with the entity."""
+        await super().async_will_remove_from_hass()
+        if closing := self._live_view.close_webrtc(self.did):
+            await asyncio.wait([closing])

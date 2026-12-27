@@ -4,6 +4,7 @@ import asyncio
 import base64
 from collections.abc import AsyncGenerator
 import json
+import logging
 import lzma
 from pathlib import Path
 from types import SimpleNamespace
@@ -27,6 +28,7 @@ from deebot_client.events.station import State as StationState
 from deebot_client.models import Room, State
 from deebot_client.rs.map import PositionType
 import pytest
+from webrtc_models import RTCIceCandidateInit
 
 from custom_components.ecovacs import drive, live_view
 from custom_components.ecovacs.camera import EcovacsLiveCamera
@@ -480,6 +482,276 @@ async def test_video_offer() -> None:
     assert live_view._frame_to_jpeg(VideoFrame(64, 48)).startswith(b"\xff\xd8")
 
 
+OFFER = "v=0\r\no=browser-offer\r\n"
+CANDIDATE = "candidate:1 1 udp 1 192.0.2.1 5000 typ host"
+
+
+class FakeSignalling:
+    """Stands in for the websocket of Kinesis."""
+
+    def __init__(self) -> None:
+        """Open it."""
+        self.sent: list[tuple[str, dict]] = []
+        self.incoming: asyncio.Queue = asyncio.Queue()
+        self.closed = False
+
+    async def send(self, raw: str) -> None:
+        """Remember what was sent."""
+        message = json.loads(raw)
+        payload = json.loads(base64.b64decode(message["messagePayload"]))
+        self.sent.append((message["action"], payload))
+
+    def receive(self, kind: str, payload: object = None) -> None:
+        """Let the robot say something. Without a kind it hangs up."""
+        message = {"messageType": kind}
+        if payload is not None:
+            encoded = base64.b64encode(json.dumps(payload).encode()).decode()
+            message["messagePayload"] = encoded
+        self.incoming.put_nowait(json.dumps(message) if kind else None)
+
+    def __aiter__(self) -> FakeSignalling:
+        """Iterate the messages."""
+        return self
+
+    async def __anext__(self) -> str:
+        """Return the next message."""
+        if (raw := await self.incoming.get()) is None:
+            raise StopAsyncIteration
+        return raw
+
+    async def close(self) -> None:
+        """Close it."""
+        self.closed = True
+
+
+@pytest.fixture
+async def audio(
+    hass: HomeAssistant, entry: ConfigEntry, mqtt: AsyncMock
+) -> AsyncGenerator[SimpleNamespace]:
+    """Enable the camera with audio and replace everything on the network."""
+    er.async_get(hass).async_get_or_create(
+        "camera",
+        "ecovacs",
+        "robot-id_live_view_audio",
+        config_entry=entry,
+        disabled_by=None,
+    )
+    with patch("custom_components.ecovacs.controller.async_process_requirements"):
+        await _set_pin(hass, entry)
+    runtime = entry.runtime_data.live_view
+    cameras = hass.data["entity_components"]["camera"]
+    fake = SimpleNamespace(
+        runtime=runtime,
+        manager=FakeManager(runtime.manager),
+        camera=cameras.get_entity(entity(hass, "camera", "live_view_audio")),
+        video=cameras.get_entity(entity(hass, "camera", "live_view")),
+        sockets=[],
+        messages=[],
+    )
+
+    async def connect(*_: object, **__: object) -> FakeSignalling:
+        fake.sockets.append(FakeSignalling())
+        return fake.sockets[-1]
+
+    base = "custom_components.ecovacs.live_view"
+    with (
+        patch.object(runtime, "_async_complete_records"),
+        patch.object(live_view, "KEEP_ALIVE_SECONDS", 0.01),
+        patch.object(live_view, "async_start_watch") as start_watch,
+        patch.object(live_view, "async_send_app_ping") as ping,
+        patch.object(live_view, "_describe_channel", return_value="arn"),
+        patch.object(live_view, "_endpoints", return_value=("wss://x", "https://x")),
+        patch.object(live_view, "_signed_wss", return_value="wss://signed"),
+        patch(f"{base}_webrtc.websockets.connect", side_effect=connect),
+    ):
+        fake.start_watch, fake.ping = start_watch, ping
+        yield fake
+
+
+async def offer(audio: SimpleNamespace, session_id: str = "one") -> None:
+    """Open the video in a browser."""
+    await audio.camera.async_handle_async_webrtc_offer(
+        OFFER, session_id, audio.messages.append
+    )
+    await asyncio.sleep(0.02)
+
+
+def alone() -> bool:
+    """Return if no task of the sessions or their pings is left."""
+    names = ("LiveViewWebRTCSession.", "LiveViewManager._keep_alive")
+    return not any(
+        task.get_coro().__qualname__.startswith(names) for task in asyncio.all_tasks()
+    )
+
+
+async def test_webrtc(
+    hass: HomeAssistant, audio: SimpleNamespace, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The browser and the robot get each other's messages."""
+    caplog.set_level(logging.DEBUG)
+    gate = asyncio.Event()
+
+    async def start_watch(*_: object, **__: object) -> None:
+        await gate.wait()
+
+    audio.start_watch.side_effect = start_watch
+    await offer(audio)
+    await audio.camera.async_on_webrtc_candidate(
+        "one", RTCIceCandidateInit(CANDIDATE, sdp_mid="0")
+    )
+    await audio.camera.async_on_webrtc_candidate("one", RTCIceCandidateInit(""))
+    await audio.camera.async_on_webrtc_candidate("old", RTCIceCandidateInit(CANDIDATE))
+    gate.set()
+    await asyncio.sleep(0.02)
+    socket = audio.sockets[0]
+    assert socket.sent == [
+        ("SDP_OFFER", {"type": "offer", "sdp": OFFER}),
+        (
+            "ICE_CANDIDATE",
+            {"candidate": CANDIDATE, "sdpMid": "0", "sdpMLineIndex": 0},
+        ),
+    ]
+    assert value(hass, "camera", "live_view_audio") == "idle"
+
+    for junk in ("", "no json", "[]", '{"messageType":"SDP_ANSWER"}'):
+        socket.incoming.put_nowait(junk)
+    socket.receive("SDP_ANSWER", {"type": "answer"})
+    socket.receive("ICE_CANDIDATE", {"sdpMid": "0"})
+    socket.receive("SDP_ANSWER", {"type": "answer", "sdp": "robot-answer"})
+    socket.receive("SDP_ANSWER", {"type": "answer", "sdp": "again"})
+    socket.receive("ICE_CANDIDATE", {"candidate": CANDIDATE, "sdpMid": "1"})
+    await asyncio.sleep(0.02)
+    assert [message.as_dict() for message in audio.messages] == [
+        {"type": "answer", "answer": "robot-answer"},
+        {"type": "candidate", "candidate": {"candidate": CANDIDATE, "sdpMid": "1"}},
+    ]
+    assert value(hass, "camera", "live_view_audio") == "streaming"
+
+    # The media goes on without the signalling
+    socket.receive("")
+    await asyncio.sleep(0.05)
+    assert socket.closed is False
+    assert audio.runtime.diagnostics()[0]["webrtc_open"]
+    assert len(audio.messages) == 2
+
+    audio.camera.close_webrtc_session("one")
+    audio.camera.close_webrtc_session("one")
+    await asyncio.sleep(0.02)
+    assert socket.closed
+    pings = audio.ping.call_count
+    assert pings > 2
+    await asyncio.sleep(0.05)
+    assert audio.ping.call_count == pings
+    assert alone()
+    assert value(hass, "camera", "live_view_audio") == "idle"
+    for private in ("0000", "browser-offer", "robot-answer", CANDIDATE, "wss://"):
+        assert private not in caplog.text
+
+
+@pytest.mark.parametrize("end", ["timeout", "GO_AWAY", "", "error"])
+async def test_webrtc_failure(
+    audio: SimpleNamespace, end: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A session that gets no answer says so and leaves nothing."""
+    audio.video._viewer_opened()
+    if end == "error":
+        audio.start_watch.side_effect = RuntimeError("secret")
+    timeout = 0.05 if end == "timeout" else 5
+    with patch("custom_components.ecovacs.live_view_webrtc.ANSWER_TIMEOUT", timeout):
+        await offer(audio)
+        if end in ("GO_AWAY", ""):
+            audio.sockets[0].receive(end)
+        await asyncio.sleep(0.1)
+    assert [message.code for message in audio.messages] == ["webrtc_offer_failed"]
+    assert all(socket.closed for socket in audio.sockets)
+    assert alone()
+    assert not audio.runtime.diagnostics()[0]["webrtc_open"]
+    assert "secret" not in caplog.text
+    # The video without audio comes back
+    assert audio.manager.running
+    await audio.runtime.async_stop("robot-id")
+
+
+async def test_webrtc_closed_while_starting(audio: SimpleNamespace) -> None:
+    """Closing before the robot answered leaves nothing running."""
+
+    async def never(*_: object, **__: object) -> None:
+        await asyncio.Event().wait()
+
+    audio.start_watch.side_effect = never
+    await offer(audio)
+    audio.camera.close_webrtc_session("one")
+    await asyncio.sleep(0.02)
+    assert alone()
+    assert not audio.sockets
+    assert not audio.messages
+    audio.ping.assert_not_called()
+
+
+async def test_one_video_per_robot(audio: SimpleNamespace) -> None:
+    """Both kinds do not run together, and a new browser replaces the old one."""
+    audio.video._viewer_opened()
+    await asyncio.sleep(0.02)
+    assert audio.manager.running
+    await offer(audio)
+    assert not audio.manager.running
+    assert not audio.runtime.is_active("robot-id")
+    # Another viewer of the video waits too
+    audio.video._viewer_opened()
+    assert not audio.runtime.is_active("robot-id")
+
+    await offer(audio, "two")
+    first, second = audio.sockets
+    assert first.closed
+    assert not second.closed
+    # The unsubscribe of the replaced browser
+    audio.camera.close_webrtc_session("one")
+    assert audio.runtime.diagnostics()[0]["webrtc_open"]
+    assert not audio.manager.running
+
+    audio.camera.close_webrtc_session("two")
+    await asyncio.sleep(0.02)
+    assert audio.manager.running
+    assert alone()
+
+    # A viewer that left meanwhile does not get the camera turned on again
+    await offer(audio, "three")
+    await audio.runtime.async_stop("robot-id")
+    audio.camera.close_webrtc_session("three")
+    await asyncio.sleep(0.02)
+    assert not audio.manager.running
+
+
+@pytest.mark.parametrize("how", ["shutdown", "removal"])
+async def test_webrtc_shutdown(
+    hass: HomeAssistant, audio: SimpleNamespace, how: str
+) -> None:
+    """Unloading or removing the entity closes the session."""
+    audio.video._viewer_opened()
+    await offer(audio)
+    if how == "shutdown":
+        await audio.runtime.async_shutdown()
+        assert not audio.manager.running
+    else:
+        await audio.camera.async_remove()
+    assert audio.sockets[0].closed
+    assert alone()
+    await audio.runtime.async_stop("robot-id")
+
+
+@pytest.mark.usefixtures("mqtt")
+async def test_webrtc_camera_disabled(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """The camera with audio has to be enabled, the other one stays MJPEG."""
+    with patch("custom_components.ecovacs.controller.async_process_requirements"):
+        await _set_pin(hass, entry)
+    registry = er.async_get(hass)
+    assert registry.async_get(entity(hass, "camera", "live_view_audio")).disabled_by
+    video = hass.data["entity_components"]["camera"].get_entity(
+        entity(hass, "camera", "live_view")
+    )
+    assert not video.camera_capabilities.frontend_stream_types
+
+
 AUTO = ("clean_V2", {"act": "start", "content": {"type": "auto"}})
 RESUME = ("clean_V2", {"act": "resume", "content": {}})
 
@@ -772,6 +1044,7 @@ def test_translations() -> None:
     for platform, key in (
         ("select", "cleaning_speed"),
         ("camera", "live_view"),
+        ("camera", "live_view_audio"),
         ("time", "do_not_disturb_start"),
         ("sensor", "station_error"),
         ("sensor", "current_room"),
