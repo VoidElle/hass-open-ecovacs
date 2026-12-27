@@ -2,7 +2,7 @@
 
 State of the project for whoever continues it, a person or a coding agent. Read it before you start and update it in the same commit as your change.
 
-Last update: 2026-12-27, version `2026.12.3.6`.
+Last update: 2026-12-27, version `2026.12.3.7`.
 
 ## In short
 
@@ -28,8 +28,9 @@ In the order that makes most sense:
 4. **Zone cleaning**: an action with rectangles, `freeClean` type 3. The coordinates have to be checked against the map first.
 5. **Map of the last cleaning** as an image: `deebot-client` has it in `CleanLogEvent` (`image_url`).
 6. Optional: read the key of the Ecovacs app in `login2.py` from `deebot_client.authentication` instead of holding a copy. It is public, not a leak.
-7. Optional: robot position as sensors, furniture and carpets on the map, a local fallback through Matter.
-8. Commands not known yet, although the robot reports the settings: pets, carpets first, stain detection, off-peak charging.
+7. **Current room sensor**: only tested with a simulated map. Check on the robot that it names the right room; it needs `onMapInfo_V2` with `outlineVer` 1 and `onPos`. `deebot-client` PR #2118 would return the outlines, then `rooms.py` can go.
+8. Optional: robot position as sensors, furniture and carpets on the map, a local fallback through Matter.
+9. Commands not known yet, although the robot reports the settings: pets, carpets first, stain detection, off-peak charging.
 
 **On hold, the owner decides when:**
 - Driving the robot

@@ -1,14 +1,24 @@
 """Tests of what this fork changes, with a simulated robot."""
 
 import asyncio
+import base64
 import json
+import lzma
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 from aiortc import RTCPeerConnection, RTCSessionDescription
 from av import VideoFrame
-from deebot_client.events import AvailabilityEvent
+from deebot_client.events import (
+    AvailabilityEvent,
+    MapInfoEvent,
+    Position,
+    PositionsEvent,
+    RoomsEvent,
+)
+from deebot_client.models import Room
+from deebot_client.rs.map import PositionType
 import pytest
 
 from custom_components.ecovacs import live_view
@@ -639,6 +649,56 @@ async def test_clean_area(hass: HomeAssistant, robot: FakeRobot) -> None:
     await assert_start_refused(hass, robot)
 
 
+def map_info(*layers: list[str]) -> str:
+    """Return map layers compressed the way the robot does it."""
+    raw = json.dumps(layers).encode()
+    data = lzma.compress(raw, format=lzma.FORMAT_ALONE)
+    # The robot leaves out the upper half of the 8 bytes of the size
+    size = len(raw).to_bytes(4, "little")
+    return base64.b64encode(data[:5] + size + data[13:]).decode()
+
+
+@pytest.mark.usefixtures("mqtt")
+async def test_current_room(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """The sensor names the room around the robot."""
+    events = entry.runtime_data.devices[0].events
+
+    async def room(event: object) -> str:
+        events.notify(event)
+        await hass.async_block_till_done()
+        return value(hass, "sensor", "current_room")
+
+    def at(x: int, y: int) -> PositionsEvent:
+        return PositionsEvent(
+            [
+                Position(PositionType.DEEBOT, x, y, 0),
+                Position(PositionType.CHARGER, 50, 50, 0),
+            ]
+        )
+
+    # The kitchen is L-shaped around the bathroom
+    kitchen = "5;-100,0;200,0;200,100;100,100;100,200;-100,200"
+    bathroom = "6;100,100;200,100;200,200;100,200"
+    layers = (["1", "0;0,0;9,9,3-1-0"], ["2", kitchen, bathroom, ""])
+    names = [Room("Kitchen", 5, ""), Room("Bathroom", 6, "")]
+
+    assert await room(at(50, 50)) == "unknown"
+    assert await room(RoomsEvent("100", names)) == "unknown"
+    assert await room(MapInfoEvent("100", map_info(*layers))) == "Kitchen"
+    assert await room(at(150, 150)) == "Bathroom"
+    assert await room(at(-50, 150)) == "Kitchen"
+    assert await room(at(500, 500)) == "unknown"
+    assert await room(at(150, 150)) == "Bathroom"
+    # Neither a message without rooms nor a broken one loses the outlines
+    assert await room(MapInfoEvent("100", map_info(layers[0]))) == "Bathroom"
+    assert await room(MapInfoEvent("100", "broken")) == "Bathroom"
+    # Outlines of another map say nothing about these rooms
+    assert await room(MapInfoEvent("200", map_info(*layers))) == "unknown"
+    # Older robots send the outline with the room
+    old = Room("Office", 1, "100,100;200,100;200,200;100,200")
+    assert await room(RoomsEvent("300", [old])) == "Office"
+
+
 def test_translations() -> None:
     """Italian has no texts English lacks and all texts of the new entities."""
     base = Path(__file__).parents[1] / "custom_components/ecovacs/translations"
@@ -663,6 +723,7 @@ def test_translations() -> None:
         ("camera", "live_view"),
         ("time", "do_not_disturb_start"),
         ("sensor", "station_error"),
+        ("sensor", "current_room"),
     ):
         assert key in english["entity"][platform]
         assert key in italian["entity"][platform]

@@ -2,9 +2,15 @@
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, fields, replace
+import logging
 from typing import Any, Self, override
 
-from deebot_client.capabilities import CapabilityEvent, CapabilityLifeSpan, DeviceType
+from deebot_client.capabilities import (
+    CapabilityEvent,
+    CapabilityLifeSpan,
+    CapabilityMap,
+    DeviceType,
+)
 from deebot_client.const import ERROR_CODES
 from deebot_client.device import Device
 from deebot_client.events import (
@@ -13,11 +19,16 @@ from deebot_client.events import (
     Event,
     LifeSpan,
     LifeSpanEvent,
+    MapInfoEvent,
     NetworkInfoEvent,
+    Position,
+    PositionsEvent,
+    RoomsEvent,
     StatsEvent,
     TotalStatsEvent,
     station,
 )
+from deebot_client.rs.map import PositionType
 from sucks import VacBot
 
 from homeassistant.components.sensor import (
@@ -51,7 +62,10 @@ from .entity import (
 )
 from .errors import describe_error
 from .extras import STATION_STATE, station_errors
+from .rooms import Outline, parse_map_info, parse_outline, room_at
 from .util import get_name_key, get_options, get_supported_entities
+
+_LOGGER = logging.getLogger(__name__)
 
 
 @dataclass(kw_only=True, frozen=True)
@@ -274,6 +288,12 @@ async def async_setup_entry(
         EcovacsErrorSensor(device, device.capabilities.error)
         for device in controller.devices
     )
+    entities.extend(
+        EcovacsRoomSensor(device, device.capabilities.map)
+        for device in controller.devices
+        if device.capabilities.device_type is DeviceType.VACUUM
+        and device.capabilities.map
+    )
 
     async_add_entities(entities)
 
@@ -409,6 +429,71 @@ class EcovacsErrorSensor(
             self.async_write_ha_state()
 
         self._subscribe(self._capability.event, on_event)
+
+
+class EcovacsRoomSensor(EcovacsEntity[CapabilityMap], SensorEntity):
+    """Room the robot is in, unknown outside of all rooms."""
+
+    entity_description = SensorEntityDescription(
+        key="current_room", translation_key="current_room"
+    )
+
+    def __init__(self, device: Device, capability: CapabilityMap) -> None:
+        """Initialize entity."""
+        super().__init__(device, capability)
+        self._position: Position | None = None
+        self._rooms: RoomsEvent | None = None
+        self._map_id: str | None = None
+        self._outlines: dict[int, Outline] = {}
+
+    @override
+    async def async_added_to_hass(self) -> None:
+        """Set up the event listeners now that hass is ready."""
+        await super().async_added_to_hass()
+
+        async def on_positions(event: PositionsEvent) -> None:
+            for position in event.positions:
+                if position.type == PositionType.DEEBOT:
+                    self._position = position
+                    self._update_room()
+
+        async def on_rooms(event: RoomsEvent) -> None:
+            self._rooms = event
+            self._update_room()
+
+        async def on_map_info(event: MapInfoEvent) -> None:
+            try:
+                outlines = parse_map_info(event.info)
+            except (AttributeError, TypeError, ValueError) as err:
+                _LOGGER.debug("Could not read the room outlines: %r", err)
+                return
+            # A message of the same map may come without the rooms
+            if outlines or event.map_id != self._map_id:
+                self._map_id = event.map_id
+                self._outlines = outlines
+                self._update_room()
+
+        self._subscribe(self._capability.rooms.event, on_rooms)
+        self._subscribe(MapInfoEvent, on_map_info)
+        self._subscribe(self._capability.position.event, on_positions)
+
+    def _update_room(self) -> None:
+        """Find the room. The robot moves often, so only write changes."""
+        name = None
+        if self._position and self._rooms:
+            if self._rooms.map_id == self._map_id:
+                outlines = self._outlines
+            else:
+                # Older robots send the outline together with the room
+                outlines = {
+                    room.id: parse_outline(room.coordinates.split(";"))
+                    for room in self._rooms.rooms
+                }
+            room_id = room_at(outlines, self._position.x, self._position.y)
+            name = next((r.name for r in self._rooms.rooms if r.id == room_id), None)
+        if name != self._attr_native_value:
+            self._attr_native_value = name
+            self.async_write_ha_state()
 
 
 class EcovacsStationErrorSensor(EcovacsExtraEntity, SensorEntity):

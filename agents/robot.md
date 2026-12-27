@@ -25,6 +25,7 @@ Keep the diff to the official files small: everything there has to be merged aga
 |------|------|--------|
 | `commands.py` | `RawCommand` (any name, keeps the answer), `async_execute` (raises on refusal), `free_clean_rooms`, `stop_station_action` | new |
 | `extras.py` | `Setting`, `SETTINGS`, `DeviceExtras`: probe, cache and change the settings `deebot-client` lacks; `station_errors` | new |
+| `rooms.py` | Room outlines from `MapInfoEvent` and the room around a position, for the `current_room` sensor | new |
 | `errors.py` | `describe_error`: Italian texts for error codes, English from `deebot-client` otherwise | new |
 | `time.py` | Do not disturb start and end | new |
 | `entity.py` | Official bases plus `EcovacsExtraEntity`, `EcovacsLiveViewEntity`, `async_add_extra_entities` | changed |

@@ -20,6 +20,8 @@ entities, dashboards and automations stay as they are.
   drying duration, edge mopping, obstacle sensitivity, do not disturb, voice
   assistant and automatic firmware update. Entities only appear for what the
   robot answers.
+- **Current room**: a sensor with the name of the room the robot is in, unknown
+  outside of all rooms (not yet verified on a real robot).
 - **Buttons** to stop washing or drying the mop.
 - **Errors of the station**, such as a full dirty water tank, and error
   descriptions in Italian.

@@ -223,6 +223,9 @@
             }
         },
         "sensor": {
+            "current_room": {
+                "name": "Stanza attuale"
+            },
             "error": {
                 "name": "Errore",
                 "state_attributes": {
