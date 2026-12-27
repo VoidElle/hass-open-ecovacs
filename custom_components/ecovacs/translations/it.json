@@ -148,6 +148,9 @@
             }
         },
         "image": {
+            "last_cleaning_map": {
+                "name": "Mappa dell'ultima pulizia"
+            },
             "map": {
                 "name": "Mappa"
             }
@@ -303,6 +306,12 @@
             "network_ssid": {
                 "name": "SSID Wi-Fi"
             },
+            "position_x": {
+                "name": "Posizione X"
+            },
+            "position_y": {
+                "name": "Posizione Y"
+            },
             "rooms_left": {
                 "name": "Stanze rimanenti"
             },
@@ -437,6 +446,18 @@
                 "description": "Il video dal vivo è facoltativo e richiede il PIN del video impostato nell'app Ecovacs. La prima volta, se serve, viene installata la libreria necessaria.",
                 "title": "Video dal vivo"
             }
+        }
+    },
+    "services": {
+        "clean_zone": {
+            "description": "Pulisce dei rettangoli della mappa. Le coordinate non sono verificate sulla mappa reale.",
+            "fields": {
+                "zones": {
+                    "description": "Elenco di rettangoli, ognuno [x1, y1, x2, y2] in coordinate della mappa.",
+                    "name": "Zone"
+                }
+            },
+            "name": "Pulisci zona"
         }
     }
 }

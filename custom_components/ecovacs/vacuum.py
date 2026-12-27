@@ -30,7 +30,13 @@ from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import slugify
 
-from .commands import RawCommand, async_execute, free_clean_rooms, needs_free_clean
+from .commands import (
+    RawCommand,
+    async_execute,
+    free_clean_rooms,
+    free_clean_zones,
+    needs_free_clean,
+)
 from .const import DOMAIN
 from .controller import EcovacsConfigEntry
 from .entity import EcovacsEntity, EcovacsLegacyEntity
@@ -196,6 +202,17 @@ class EcovacsLegacyVacuum(EcovacsLegacyEntity, StateVacuumEntity):
         raise ServiceValidationError(
             translation_domain=DOMAIN,
             translation_key="vacuum_raw_get_positions_not_supported",
+        )
+
+    async def async_clean_zone(self, zones: list[list[int]]) -> None:
+        """Clean rectangles of the map."""
+        raise ServiceValidationError(
+            translation_domain=DOMAIN,
+            translation_key="vacuum_send_command_not_supported",
+            translation_placeholders={
+                "command": "clean_zone",
+                "name": self.device.vacuum.get("nick") or self.device.vacuum["did"],
+            },
         )
 
 
@@ -446,6 +463,21 @@ class EcovacsVacuum(
     async def _clean_rooms(self, rooms: Sequence[float | str]) -> None:
         """Clean rooms with freeClean."""
         await async_execute(self._device, free_clean_rooms(rooms))
+        self._extras.async_room_job_sent()
+
+    async def async_clean_zone(self, zones: list[list[int]]) -> None:
+        """Clean rectangles of the map."""
+        if not needs_free_clean(self._device):
+            info = self._device.device_info
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="vacuum_send_command_not_supported",
+                translation_placeholders={
+                    "command": "clean_zone",
+                    "name": info.get("nick", info["name"]),
+                },
+            )
+        await async_execute(self._device, free_clean_zones(zones))
         self._extras.async_room_job_sent()
 
     async def async_raw_get_positions(

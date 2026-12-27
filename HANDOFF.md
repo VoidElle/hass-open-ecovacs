@@ -2,7 +2,7 @@
 
 State of the project for whoever continues it, a person or a coding agent. Read it before you start and update it in the same commit as your change.
 
-Last update: 2026-12-27, version `2026.12.3.15`.
+Last update: 2026-12-27, version `2026.12.3.16`.
 
 ## In short
 
@@ -20,7 +20,7 @@ Work that touches several areas: start with the agent of the main one and read t
 
 ## Where it stopped (2026-12-27)
 
-- `2026.12.3.15` is pushed. When this was written the owner's Home Assistant did not run it yet: he updates and restarts it himself. After that the switch "Chiamata vocale" has to be gone and the microphone button of the video still has to start the call.
+- `2026.12.3.15` is pushed. When this was written the owner's Home Assistant did not run it yet: he updates and restarts it himself. After that the switch "Chiamata vocale" has to be gone and the microphone button of the video still has to start the call. `2026.12.3.16` (zone cleaning, last cleaning map, position sensors, app key read from `deebot-client`) is only in the working tree: not committed, not installed.
 - His dashboard is not in this repo. It now has the drive buttons under the video and explanatory texts above unclear controls. Those texts describe how such robots usually work, they were not checked against the T50, and the pages were not seen rendered.
 - The drive buttons are enabled by default only for new installations: Home Assistant keeps the state of entities it already knows. The owner's were enabled by hand.
 - Debug logging of `deebot_client` was on in his Home Assistant. That log holds ids of the robot and the account, a hash of the video PIN and temporary AWS credentials: never share or commit it, and remind him to turn it off.
@@ -29,17 +29,15 @@ Work that touches several areas: start with the agent of the main one and read t
 
 In the order that makes most sense:
 
-1. **State after a restart**: `getCleanInfo_V2` of the T50 answers `idle` during a room cleaning, so after a restart of Home Assistant the robot showed idle and `start` could begin a whole-home cleaning. `getWorkState` replaces it since 2026.12.3.8. Seen on the robot: both answers, and `start` refused during the mop wash of a room cleaning. After a restart in the middle of a room cleaning, with this version, the robot shows cleaning and `start` is refused. Not proven: that this was the cause of the whole-home cleaning the owner first reported.
-2. **Work mode resets**: the owner sees that after every cleaning the robot goes back to "vacuum and mop", also when it was started from the Ecovacs app, so it is not caused by the integration. No setting to turn it off was found: not in `deebot-client` 18.9.0 (`setWorkMode` only takes `mode`), not in the Ecovacs FAQ, no known report. An Ecovacs FAQ (id 1786, no model named) says attaching the mop pads switches to the default "vacuum and mop"; whether that is the cause here is not verified. Workaround: set the work mode select again after the cleaning. Not known: when exactly the robot resets it.
-3. **Scenarios** of the app. First read `getQuickCommand` from a robot with a saved scenario: the fields of an entry are not known. Then a select and a start button.
-4. **Zone cleaning**: an action with rectangles, `freeClean` type 3. The coordinates have to be checked against the map first.
-5. **Map of the last cleaning** as an image: `deebot-client` has it in `CleanLogEvent` (`image_url`).
-6. Optional: read the key of the Ecovacs app in `login2.py` from `deebot_client.authentication` instead of holding a copy. It is public, not a leak.
-7. **Current room sensor**: works on the robot (it followed a cleaning of one room and the way back). `deebot-client` PR #2118 would return the outlines, then `rooms.py` can go.
-8. Optional: robot position as sensors, furniture and carpets on the map, a local fallback through Matter.
-9. Commands not known yet, although the robot reports the settings: pets, carpets first, stain detection.
-10. Seen from the app in the debug log of `deebot_client` (2026-12-27), not used here. Answers of the T50, set commands not seen: `getFillLight` `{"level":1,"videoMode":2,"workMode":1}` (light of the camera), `getVideoRemind` `{"state":3,"supports":"1,2,3"}` (probably the announcement when the video opens), `getChargeTime` `{"enable":0,"start":"22:0","end":"8:0"}` (off-peak charging), `getNextSched` (a list, empty so far: the fields of an entry are not known). To learn a set command: change the setting in the app and search the log for its name.
-11. The app does not use Kinesis for the video, but its own signalling through MQTT (`iceStart.call`, `iceOffer`, `iceCandidate`, `iceStop.call`), with STUN and TURN servers and a data channel. A possible way if Kinesis fails, or to get TURN.
+1. **Work mode resets**: the owner sees that after every cleaning the robot goes back to "vacuum and mop", also when it was started from the Ecovacs app, so it is not caused by the integration. No setting to turn it off was found: not in `deebot-client` 18.9.0 (`setWorkMode` only takes `mode`), not in the Ecovacs FAQ, no known report. An Ecovacs FAQ (id 1786, no model named) says attaching the mop pads switches to the default "vacuum and mop"; whether that is the cause here is not verified. Workaround: set the work mode select again after the cleaning. Not known: when exactly the robot resets it.
+2. **Scenarios** of the app. First read `getQuickCommand` from a robot with a saved scenario: the fields of an entry are not known. Then a select and a start button.
+3. **Zone cleaning**, built in 2026.12.3.16 (`ecovacs.clean_zone`, `freeClean` type 3), not tried: the format comes from another model. Check corner order and coordinates against the map, with the owner next to the robot.
+4. **Map of the last cleaning**, built in 2026.12.3.16 as an image from `CleanLogEvent.image_url`, not tried. Not known: whether the T50 returns a URL, on which host (only `ecouser.net` and `ecovacs.com` are accepted, others are logged at debug), and whether the download needs authentication (none is sent).
+5. **Current room sensor**: works on the robot (it followed a cleaning of one room and the way back). `deebot-client` PR #2118 would return the outlines, then `rooms.py` can go.
+6. Optional: furniture and carpets on the map, a local fallback through Matter. The position sensors are built in 2026.12.3.16, not tried (unit mm assumed).
+7. Commands not known yet, although the robot reports the settings: pets, carpets first, stain detection.
+8. Seen from the app in the debug log of `deebot_client` (2026-12-27), not used here. Answers of the T50, set commands not seen: `getFillLight` `{"level":1,"videoMode":2,"workMode":1}` (light of the camera), `getVideoRemind` `{"state":3,"supports":"1,2,3"}` (probably the announcement when the video opens), `getChargeTime` `{"enable":0,"start":"22:0","end":"8:0"}` (off-peak charging), `getNextSched` (a list, empty so far: the fields of an entry are not known). To learn a set command: change the setting in the app and search the log for its name.
+9. The app does not use Kinesis for the video, but its own signalling through MQTT (`iceStart.call`, `iceOffer`, `iceCandidate`, `iceStop.call`), with STUN and TURN servers and a data channel. A possible way if Kinesis fails, or to get TURN.
 
 **Partly tried on the real robot:**
 - **Driving** (`drive.py`): forward was tried on the real robot. Outside the station `stop` works, a press moves it about 25 cm. From the station the stop was lost while it was leaving: it went on for another metre and stopped by itself after about 4 s. Since 2026.12.3.14 the stop is repeated until `onWorkState` no longer says `moving`, and `onChargeState` `isCharging` 0 ends the docked state, which `deebot-client` ignores. Seen on the robot: it now stops 53 cm away and shows idle. Not tried: backward and turns.

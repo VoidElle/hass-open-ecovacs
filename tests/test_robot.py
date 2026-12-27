@@ -16,6 +16,9 @@ from deebot_client.command import Command
 from deebot_client.device import Device
 from deebot_client.events import (
     AvailabilityEvent,
+    CleanJobStatus,
+    CleanLogEntry,
+    CleanLogEvent,
     MapInfoEvent,
     Position,
     PositionsEvent,
@@ -26,7 +29,9 @@ from deebot_client.events import (
 from deebot_client.events.station import State as StationState
 from deebot_client.models import Room, State
 from deebot_client.rs.map import PositionType
+import httpx2
 import pytest
+import voluptuous as vol
 from webrtc_models import RTCIceCandidateInit
 
 from custom_components.ecovacs import drive, live_view
@@ -1167,3 +1172,140 @@ async def test_station_distance(
     assert float(await distance((robot_at, 300, 400), near)) == 0
     state = hass.states.get(entity_id)
     assert state.attributes["unit_of_measurement"] == "cm"
+
+
+async def clean_zone(hass: HomeAssistant, zones: list) -> None:
+    """Call the zone action."""
+    await hass.services.async_call(
+        "ecovacs",
+        "clean_zone",
+        {"entity_id": entity(hass, "vacuum", "vacuum"), "zones": zones},
+        blocking=True,
+    )
+
+
+@pytest.mark.usefixtures("mqtt")
+async def test_clean_zone(hass: HomeAssistant, robot: FakeRobot) -> None:
+    """Rectangles are cleaned with freeClean, and count as a running job."""
+    await clean_zone(hass, [[-1500, 200, 500.7, "1800"], [0, 0, 10, 10]])
+    assert robot.sent[-1] == (
+        "clean_V2",
+        {
+            "act": "start",
+            "content": {
+                "type": "freeClean",
+                "value": "3,null,-1500,200,500,1800;3,null,0,0,10,10",
+            },
+        },
+    )
+    await assert_start_refused(hass, robot)
+
+
+@pytest.mark.usefixtures("mqtt")
+@pytest.mark.parametrize(
+    "zones",
+    [[], [1, 2, 3, 4], [[1, 2, 3]], [[1, 2, 3, "a"]], [[1, 2, 3, float("nan")]]],
+)
+async def test_wrong_zones(hass: HomeAssistant, robot: FakeRobot, zones: list) -> None:
+    """Nothing is sent for what is no rectangle."""
+    sent = len(robot.sent)
+    with pytest.raises(vol.Invalid):
+        await clean_zone(hass, zones)
+    assert len(robot.sent) == sent
+
+
+@pytest.mark.usefixtures("mqtt")
+async def test_refused_zone(hass: HomeAssistant, robot: FakeRobot) -> None:
+    """A refusal reaches the user."""
+    robot.rejected["clean_V2"] = (20011, "unknown type")
+    with pytest.raises(HomeAssistantError):
+        await clean_zone(hass, [[0, 0, 10, 10]])
+
+
+def clean_log(timestamp: int, url: str) -> CleanLogEntry:
+    """Return a cleaning of the log."""
+    return CleanLogEntry(timestamp, url, "auto", 10, CleanJobStatus.FINISHED, 60)
+
+
+async def test_last_cleaning_map(
+    hass: HomeAssistant, mqtt: AsyncMock, entry: ConfigEntry
+) -> None:
+    """Only pictures of Ecovacs servers are loaded."""
+    events = entry.runtime_data.devices[0].events
+    registry = er.async_get(hass)
+
+    def entity_id() -> str | None:
+        return registry.async_get_entity_id(
+            "image", "ecovacs", "robot-id_last_cleaning_map"
+        )
+
+    async def log(*logs: CleanLogEntry) -> None:
+        events.notify(CleanLogEvent(list(logs)))
+        for _ in range(5):
+            await hass.async_block_till_done()
+
+    await log(
+        clean_log(1, ""),
+        clean_log(2, "http://portal-eu.ecouser.net/a"),
+        clean_log(3, "https://ecouser.net.example.com/a"),
+        clean_log(4, "https://example.com\\@portal-eu.ecouser.net.example.com/a"),
+    )
+    assert entity_id() is None
+
+    url = "https://portal-eu.ecouser.net/api/lg/image/1"
+    await log(clean_log(20, url), clean_log(10, url + "0"))
+    image = hass.data["entity_components"]["image"].get_entity(entity_id())
+    assert image.image_url == url
+    assert image.image_last_updated.timestamp() == 20
+
+    def answer(content_type: str) -> AsyncMock:
+        return AsyncMock(
+            return_value=httpx2.Response(
+                200,
+                headers={"content-type": content_type},
+                content=b"picture",
+                request=httpx2.Request("GET", url),
+            )
+        )
+
+    with patch.object(image._client, "get", answer("image/svg+xml")):
+        assert await image.async_image() is None
+    with patch.object(image._client, "get", answer("image/png")) as get:
+        assert await image.async_image() == b"picture"
+    assert "headers" not in get.call_args.kwargs
+
+    await log(clean_log(30, url + "2"))
+    assert image.image_url == url + "2"
+    with patch.object(image._client, "get", answer("text/html")):
+        assert await image.async_image() is None
+
+
+async def test_position(
+    hass: HomeAssistant, mqtt: AsyncMock, entry: ConfigEntry
+) -> None:
+    """The sensors appear with the first position of the robot."""
+    registry = er.async_get(hass)
+
+    def entity_id(axis: str) -> str | None:
+        return registry.async_get_entity_id(
+            "sensor", "ecovacs", f"robot-id_position_{axis}"
+        )
+
+    async def at(kind: PositionType, x: int, y: int) -> None:
+        events = entry.runtime_data.devices[0].events
+        events.notify(PositionsEvent([Position(kind, x, y, 0)]))
+        for _ in range(5):
+            await hass.async_block_till_done()
+
+    await at(PositionType.CHARGER, 1, 2)
+    assert entity_id("x") is None
+    await at(PositionType.DEEBOT, 100, -200)
+    for axis in ("x", "y"):
+        assert registry.async_get(entity_id(axis)).disabled
+        registry.async_update_entity(entity_id(axis), disabled_by=None)
+    await hass.config_entries.async_reload(entry.entry_id)
+    for _ in range(20):
+        await hass.async_block_till_done()
+    await at(PositionType.DEEBOT, 300, -400)
+    assert value(hass, "sensor", "position_x") == "300"
+    assert value(hass, "sensor", "position_y") == "-400"

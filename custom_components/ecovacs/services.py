@@ -2,8 +2,11 @@
 
 from enum import StrEnum
 
+import voluptuous as vol
+
 from homeassistant.components.vacuum import DOMAIN as VACUUM_DOMAIN
 from homeassistant.core import HomeAssistant, SupportsResponse, callback
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import service
 
 from .const import DOMAIN
@@ -13,6 +16,13 @@ class EcovacsService(StrEnum):
     """Store keys for Ecovacs services."""
 
     RAW_GET_POSITIONS = "raw_get_positions"
+    CLEAN_ZONE = "clean_zone"
+
+
+# x1, y1, x2, y2 in map coordinates
+_ZONE = vol.ExactSequence(
+    [vol.All(vol.Coerce(float), vol.Range(-1_000_000, 1_000_000), vol.Coerce(int))] * 4
+)
 
 
 @callback
@@ -28,4 +38,12 @@ def async_setup_services(hass: HomeAssistant) -> None:
         schema=None,
         func="async_raw_get_positions",
         supports_response=SupportsResponse.ONLY,
+    )
+    service.async_register_platform_entity_service(
+        hass,
+        DOMAIN,
+        EcovacsService.CLEAN_ZONE,
+        entity_domain=VACUUM_DOMAIN,
+        schema={vol.Required("zones"): vol.All(cv.ensure_list, vol.Length(1), [_ZONE])},
+        func="async_clean_zone",
     )

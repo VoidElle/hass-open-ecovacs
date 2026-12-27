@@ -262,6 +262,12 @@
       "network_ssid": {
         "default": "mdi:wifi"
       },
+      "position_x": {
+        "default": "mdi:axis-x-arrow"
+      },
+      "position_y": {
+        "default": "mdi:axis-y-arrow"
+      },
       "rooms_left": {
         "default": "mdi:floor-plan"
       },
@@ -368,6 +374,9 @@
     }
   },
   "services": {
+    "clean_zone": {
+      "service": "mdi:select-drag"
+    },
     "raw_get_positions": {
       "service": "mdi:map-marker-radius-outline"
     }

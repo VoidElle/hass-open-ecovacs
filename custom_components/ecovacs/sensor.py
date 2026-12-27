@@ -352,6 +352,12 @@ async def async_setup_entry(
 
     async_add_entities(entities)
 
+    for device in controller.devices:
+        if device.capabilities.map:
+            _add_position_sensors(
+                config_entry, async_add_entities, device, device.capabilities.map
+            )
+
     async def _add_legacy_lifespan_entities() -> None:
         entities = []
         for device in controller.legacy_devices:
@@ -602,6 +608,67 @@ class EcovacsStationDistanceSensor(EcovacsEntity[CapabilityMap], SensorEntity):
             )
             # Positions arrive often: only write a change of a whole centimetre
             if (value := round(nearest / 10) * 10) != self._attr_native_value:
+                self._attr_native_value = value
+                self.async_write_ha_state()
+
+        self._subscribe(self._capability.position.event, on_positions)
+
+
+def _robot_position(event: PositionsEvent) -> Position | None:
+    return next((p for p in event.positions if p.type == PositionType.DEEBOT), None)
+
+
+def _add_position_sensors(
+    config_entry: EcovacsConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
+    device: Device,
+    capability: CapabilityMap,
+) -> None:
+    """Add the sensors once the robot told where it is."""
+    added = False
+
+    async def on_positions(event: PositionsEvent) -> None:
+        nonlocal added
+        if not added and _robot_position(event):
+            added = True
+            async_add_entities(
+                EcovacsPositionSensor(device, capability, axis) for axis in ("x", "y")
+            )
+
+    config_entry.async_on_unload(
+        device.events.subscribe(capability.position.event, on_positions)
+    )
+
+
+class EcovacsPositionSensor(EcovacsDescriptionEntity[CapabilityMap], SensorEntity):
+    """Coordinate of the robot on its map."""
+
+    def __init__(self, device: Device, capability: CapabilityMap, axis: str) -> None:
+        """Initialize entity."""
+        super().__init__(
+            device,
+            capability,
+            SensorEntityDescription(
+                key=f"position_{axis}",
+                translation_key=f"position_{axis}",
+                # Same coordinates as the station distance, taken as mm
+                native_unit_of_measurement=UnitOfLength.MILLIMETERS,
+                entity_category=EntityCategory.DIAGNOSTIC,
+                entity_registry_enabled_default=False,
+            ),
+        )
+        self._axis = axis
+
+    @override
+    async def async_added_to_hass(self) -> None:
+        """Set up the event listeners now that hass is ready."""
+        await super().async_added_to_hass()
+
+        async def on_positions(event: PositionsEvent) -> None:
+            if not (position := _robot_position(event)):
+                return
+            value = getattr(position, self._axis)
+            if value != self._attr_native_value:
                 self._attr_native_value = value
                 self.async_write_ha_state()
 

@@ -4,7 +4,7 @@ The idea of a command that remembers how the robot answered, and the known
 payloads, come from ha-ecovacs-t90s (Apache License 2.0, see NOTICE).
 """
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import replace
 from typing import Any, override
 
@@ -32,6 +32,7 @@ FREE_CLEAN_ROOM_CLASSES = frozenset({"npwtuz"})
 WORK_STATE_CLASSES = frozenset({"npwtuz"})
 
 _FREE_CLEAN_ROOM = 1
+_FREE_CLEAN_RECTANGLE = 3
 _STATION_STOP = 4
 
 
@@ -162,14 +163,26 @@ def free_clean_rooms(rooms: Sequence[float | str]) -> RawCommand:
     The value is a list of ``<type>,<id>``, type 1 being a room. It has no
     number of passes: the robot uses its own "clean count" setting.
     """
+    return _free_clean(f"{_FREE_CLEAN_ROOM},{int(room)}" for room in rooms)
+
+
+def free_clean_zones(zones: Sequence[Sequence[int]]) -> RawCommand:
+    """Return the command that cleans rectangles of x1, y1, x2, y2 on the map.
+
+    ``3,null,x1,y1,x2,y2``, as ha-ecovacs-t90s sends it (app capture in
+    deebot-client issue #2027, another model).
+    """
+    return _free_clean(
+        f"{_FREE_CLEAN_RECTANGLE},null,{x1},{y1},{x2},{y2}" for x1, y1, x2, y2 in zones
+    )
+
+
+def _free_clean(elements: Iterable[str]) -> RawCommand:
     return RawCommand(
         "clean_V2",
         {
             "act": "start",
-            "content": {
-                "type": "freeClean",
-                "value": ";".join(f"{_FREE_CLEAN_ROOM},{int(room)}" for room in rooms),
-            },
+            "content": {"type": "freeClean", "value": ";".join(elements)},
         },
     )
 

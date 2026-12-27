@@ -34,6 +34,7 @@ import logging
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urljoin
 
+from deebot_client import authentication
 from deebot_client.authentication import _AuthClient
 from deebot_client.const import COUNTRY_CHINA
 from deebot_client.exceptions import (
@@ -55,11 +56,6 @@ _V2_PATH_FORMAT = (
     "/{channel}/{deviceType}/{endpoint}"
 )
 
-# The private api of user/* requests is signed with the library's client key.
-# Not importable under a stable name, so repeated here as the PR does.
-_CLIENT_KEY = "1520391301804"
-_CLIENT_SECRET = "6c319b2a5cd3e66e39159c2e28f2fce9"
-
 _PREFIX = "_AuthClient__"
 
 # The library members this module reaches, all looked up when a call is made
@@ -76,11 +72,22 @@ REQUIRED_MEMBERS = (
     "request_device_verification_code",
     "verify_device",
 )
+# The user/* requests are signed with the app's client key, held by the library.
+# Read from the module at call time: a rename then breaks the login only.
+REQUIRED_KEYS = ("_CLIENT_KEY", "_CLIENT_SECRET")
 
 
 def missing_login2_members() -> tuple[str, ...]:
-    """Return the ``_AuthClient`` members this patch needs and does not find."""
-    return tuple(name for name in REQUIRED_MEMBERS if not hasattr(_AuthClient, name))
+    """Return the library members this patch needs and does not find."""
+    return tuple(
+        name
+        for owner, names in (
+            (_AuthClient, REQUIRED_MEMBERS),
+            (authentication, REQUIRED_KEYS),
+        )
+        for name in names
+        if not hasattr(owner, name)
+    )
 
 
 def install_login2(client: _AuthClient, password: str) -> None:
@@ -110,8 +117,8 @@ def install_login2(client: _AuthClient, password: str) -> None:
         signed = private("sign")(
             {**params, **private("request_metadata")()},
             meta,
-            _CLIENT_KEY,
-            _CLIENT_SECRET,
+            authentication._CLIENT_KEY,
+            authentication._CLIENT_SECRET,
         )
         return await private("do_auth_response")(url, signed)
 

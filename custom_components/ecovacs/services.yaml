@@ -3,3 +3,14 @@ raw_get_positions:
     entity:
       domain: vacuum
       integration: ecovacs
+clean_zone:
+  target:
+    entity:
+      domain: vacuum
+      integration: ecovacs
+  fields:
+    zones:
+      required: true
+      example: "[[-1500, 200, 500, 1800]]"
+      selector:
+        object:

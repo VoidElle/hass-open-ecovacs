@@ -36,7 +36,7 @@ This repo replaces the official `ecovacs` integration of Home Assistant, with th
 
 - Since November 2026 the old login fails with `1013`, and no verification code is sent (`0003`). Upstream: [core#194725](https://github.com/home-assistant/core/issues/194725), core pull request #199055 and client.py pull request #1920.
 - `login2.py` patches the login client: `v2/user/login2` -> `HIGH_RISK` with a ticket -> `sendEmailVerifyCode` with `EMAIL_LOGIN_RISK_CHECK` -> `v2/user/loginByRiskVerify`. `install_login2` is called in `config_flow.py` and `controller.py`, only for the cloud (not for self-hosted servers).
-- `_CLIENT_KEY` and `_CLIENT_SECRET` belong to the Ecovacs app, are the same for everybody and are public in `deebot-client`. They are no leak.
+- `login2.py` signs with `_CLIENT_KEY` and `_CLIENT_SECRET` of `deebot_client.authentication`; it holds no copy. They belong to the Ecovacs app, are the same for everybody and are public. They are no leak.
 - Remove `login2.py` when the fix is in the pinned `deebot-client` **and** a login from scratch was tested by the owner. The file is the reason for the GPL-3.0 licence together with `deebot-client`.
 - Never type, ask for or log a password or a verification code, and do not simulate a login against the real servers.
 

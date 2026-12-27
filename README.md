@@ -31,6 +31,14 @@ entities, dashboards and automations stay as they are.
   Use them only while you stand next to the robot, away from stairs. If Home
   Assistant or the network fails after a move, no stop is sent.
 - **Distance from station**: a diagnostic sensor, disabled by default.
+- **Zone cleaning** (T50 only): the action `ecovacs.clean_zone` cleans
+  rectangles `[x1, y1, x2, y2]` in map coordinates. The format comes from
+  another model: not tried on a real T50, coordinates not checked against its
+  map.
+- **Last cleaning map**: an image, which appears once the Ecovacs cloud returns
+  a map of a past cleaning. Not tried on a real robot.
+- **Robot position**: diagnostic sensors, disabled by default, unit assumed to
+  be mm. Not tried on a real robot.
 - **Errors of the station**, such as a full dirty water tank, and error
   descriptions in Italian.
 - **Live view** (optional): enter the video PIN of the Ecovacs app in the

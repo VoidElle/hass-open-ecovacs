@@ -23,10 +23,11 @@ Keep the diff to the official files small: everything there has to be merged aga
 
 | File | Role | Origin |
 |------|------|--------|
-| `commands.py` | `RawCommand` (any name, keeps the answer), `async_execute` (raises on refusal), `free_clean_rooms`, `stop_station_action` | new |
+| `commands.py` | `RawCommand` (any name, keeps the answer), `async_execute` (raises on refusal), `free_clean_rooms`, `free_clean_zones`, `stop_station_action` | new |
 | `extras.py` | `Setting`, `SETTINGS`, `DeviceExtras`: probe, cache and change the settings `deebot-client` lacks; `station_errors` | new |
 | `rooms.py` | Room outlines from `MapInfoEvent` and the room around a position, for the `current_room` sensor | new |
 | `drive.py` | `Driver`: short moves, always followed by `stop`, and when they are allowed | new |
+| `image.py` | Official map plus the map of the last cleaning (`CleanLogEvent.image_url`): HTTPS from Ecovacs hosts only, PNG or JPEG, no credentials sent. Whether the server needs them is **not verified** | changed |
 | `errors.py` | `describe_error`: Italian texts for error codes, English from `deebot-client` otherwise | new |
 | `time.py` | Do not disturb start and end | new |
 | `entity.py` | Official bases plus `EcovacsExtraEntity`, `EcovacsLiveViewEntity`, `async_add_extra_entities` | changed |
@@ -44,7 +45,7 @@ Send with `RawCommand` through `async_execute(device, command)`. It raises a tra
 | Clean rooms 5 then 6 | `clean_V2 {"act":"start","content":{"type":"freeClean","value":"1,5;1,6"}}` | |
 | Clean rooms the official way | `clean_V2` with type `spotArea` | **Refused**: `20011 unknown type` |
 | Stop washing / drying the mop | `stationAction {"act":4,"type":4}` / `{"act":4,"type":2}` | |
-| Clean a rectangle | `freeClean` with value `3,null,<x1>,<y1>,<x2>,<y2>`, can be joined with rooms by `;` | From a T90S, not implemented |
+| Clean a rectangle | `freeClean` with value `3,null,<x1>,<y1>,<x2>,<y2>`, can be joined with rooms by `;` | From a T90S. Action `ecovacs.clean_zone`. **Not verified** on `npwtuz`, nor against the map |
 | Start a scenario | `clean_V2 {"act":"start","content":{"type":"qcClean","value":"<id>"}}`, list with `getQuickCommand {"type":"1,2"}` | From a T90S, not implemented. The list is `[{"mid": …, "array": […]}]`; **the fields of a saved scenario are not known**, so read them from a robot that has one first |
 | Drive | `move {"act":"forward"\|"backward"\|"SpinLeft"\|"SpinRight"\|"stop"}` | Answers `ok`. **Even `stop` made the docked robot leave its station**. Without a stop a move lasts about 4 s. A stop sent while the robot leaves the station is lost. Buttons in `drive.py` |
 
@@ -89,6 +90,7 @@ How it works:
 
 ## Entities
 
+- `position_x`, `position_y` (`sensor.py`, disabled by default) and `last_cleaning_map` are only added once the robot or the cloud sent a value.
 - `unique_id` is `<did>_<key>`. Never change an existing key: it would break dashboards and automations.
 - Names always come from translations.
 - Translation files: 4 spaces, sorted keys, no newline at the end, as in the official build. Other languages fall back to English.
