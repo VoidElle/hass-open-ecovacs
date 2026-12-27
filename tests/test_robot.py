@@ -440,46 +440,6 @@ async def test_voice_call(
     assert alone()
 
 
-async def test_voice_call_switch(
-    hass: HomeAssistant, audio: SimpleNamespace, robot: FakeRobot
-) -> None:
-    """The switch starts the sound for a browser without microphone."""
-
-    async def turn(service: str) -> None:
-        await hass.services.async_call(
-            "switch",
-            service,
-            {"entity_id": entity(hass, "switch", "voice_call")},
-            blocking=True,
-        )
-
-    assert value(hass, "switch", "voice_call") == "unavailable"
-    await offer(audio)
-    audio.sockets[0].receive("SDP_ANSWER", {"sdp": "robot-answer"})
-    await asyncio.sleep(0.05)
-    assert value(hass, "switch", "voice_call") == "off"
-
-    await turn("turn_on")
-    assert robot.sent[-1] == ("setAudioCallState", {"state": 1, "clientId": "viewer"})
-    assert value(hass, "switch", "voice_call") == "on"
-    await turn("turn_off")
-    assert robot.sent[-1] == ("setAudioCallState", {"state": 0})
-    assert value(hass, "switch", "voice_call") == "off"
-
-    robot.rejected["setAudioCallState"] = (1, "busy")
-    with pytest.raises(HomeAssistantError):
-        await turn("turn_on")
-    assert value(hass, "switch", "voice_call") == "off"
-
-    del robot.rejected["setAudioCallState"]
-    await turn("turn_on")
-    audio.camera.close_webrtc_session("one")
-    await asyncio.sleep(0.05)
-    assert robot.sent[-1] == ("setAudioCallState", {"state": 0})
-    assert value(hass, "switch", "voice_call") == "unavailable"
-    assert alone()
-
-
 async def offer(audio: SimpleNamespace, session_id: str = "one") -> None:
     """Open the video in a browser."""
     await audio.camera.async_handle_async_webrtc_offer(
@@ -995,13 +955,7 @@ async def press(hass: HomeAssistant, key: str) -> None:
 async def driving(
     hass: HomeAssistant, mqtt: AsyncMock, entry: ConfigEntry, robot: FakeRobot
 ) -> AsyncGenerator[Device]:
-    """Enable the drive buttons and return the paused robot."""
-    registry = er.async_get(hass)
-    for key in MOVES:
-        registry.async_update_entity(entity(hass, "button", key), disabled_by=None)
-    await hass.config_entries.async_reload(entry.entry_id)
-    for _ in range(20):
-        await hass.async_block_till_done()
+    """Return the paused robot."""
     device = entry.runtime_data.devices[0]
     device.events.notify(StateEvent(State.PAUSED))
     robot.sent.clear()
@@ -1011,15 +965,6 @@ async def driving(
         patch.object(drive, "_LEAVE_STOP_SECONDS", 0.05),
     ):
         yield device
-
-
-@pytest.mark.usefixtures("mqtt")
-async def test_drive_buttons_disabled(hass: HomeAssistant) -> None:
-    """The drive buttons have to be enabled by the user."""
-    for key in MOVES:
-        entity_id = entity(hass, "button", key)
-        assert er.async_get(hass).async_get(entity_id).disabled
-        assert hass.states.get(entity_id) is None
 
 
 @pytest.mark.usefixtures("driving")

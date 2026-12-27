@@ -356,12 +356,6 @@
       },
       "voice_assistant": {
         "default": "mdi:microphone"
-      },
-      "voice_call": {
-        "default": "mdi:phone-off",
-        "state": {
-          "on": "mdi:phone-in-talk"
-        }
       }
     },
     "time": {

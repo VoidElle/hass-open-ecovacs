@@ -377,9 +377,6 @@
             },
             "voice_assistant": {
                 "name": "Assistente vocale"
-            },
-            "voice_call": {
-                "name": "Chiamata vocale"
             }
         },
         "time": {
@@ -423,9 +420,6 @@
         },
         "drive_station_busy": {
             "message": "La stazione sta lavorando sul robot. Attendi che finisca"
-        },
-        "live_view_closed": {
-            "message": "Apri prima il video dal vivo: la chiamata vocale fa parte del video"
         },
         "room_cleaning_running": {
             "message": "È già in corso la pulizia di alcune stanze. Fermala prima di pulire tutta la casa"

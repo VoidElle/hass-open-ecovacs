@@ -2,7 +2,7 @@
 
 State of the project for whoever continues it, a person or a coding agent. Read it before you start and update it in the same commit as your change.
 
-Last update: 2026-12-27, version `2026.12.3.14`.
+Last update: 2026-12-27, version `2026.12.3.15`.
 
 ## In short
 
@@ -34,11 +34,11 @@ In the order that makes most sense:
 10. Seen from the app in the debug log of `deebot_client` (2026-12-27), not used here. Answers of the T50, set commands not seen: `getFillLight` `{"level":1,"videoMode":2,"workMode":1}` (light of the camera), `getVideoRemind` `{"state":3,"supports":"1,2,3"}` (probably the announcement when the video opens), `getChargeTime` `{"enable":0,"start":"22:0","end":"8:0"}` (off-peak charging), `getNextSched` (a list, empty so far: the fields of an entry are not known). To learn a set command: change the setting in the app and search the log for its name.
 11. The app does not use Kinesis for the video, but its own signalling through MQTT (`iceStart.call`, `iceOffer`, `iceCandidate`, `iceStop.call`), with STUN and TURN servers and a data channel. A possible way if Kinesis fails, or to get TURN.
 
-**Written, only tested with a simulated robot. The entities are disabled by default until they worked on the real one:**
-- **Driving** (`drive.py`): forward was tried on the real robot. Outside the station `stop` works, a press moves it about 25 cm. From the station the stop was lost while it was leaving: it went on for another metre and stopped by itself after about 4 s. Since 2026.12.3.14 the stop is repeated until `onWorkState` no longer says `moving`, and `onChargeState` `isCharging` 0 ends the docked state, which `deebot-client` ignores. Both only tested with the simulated robot. Not tried at all: backward and turns.
+**Partly tried on the real robot:**
+- **Driving** (`drive.py`): forward was tried on the real robot. Outside the station `stop` works, a press moves it about 25 cm. From the station the stop was lost while it was leaving: it went on for another metre and stopped by itself after about 4 s. Since 2026.12.3.14 the stop is repeated until `onWorkState` no longer says `moving`, and `onChargeState` `isCharging` 0 ends the docked state, which `deebot-client` ignores. Seen on the robot: it now stops 53 cm away and shows idle. Not tried: backward and turns.
 
 **Live view** (`live_view_webrtc.py`): the browser connects to the robot itself. The owner tried it on the real robot with 2026.12.3.9, also over 4G: the video works with much less delay than the MJPEG camera it replaced, which is removed since 2026.12.3.10. Open:
-- **Sound and microphone**: since 2026.12.3.11 the "voice call" of the app is started, since 2026.12.3.12 only when the viewer turns the microphone or the switch `voice_call` on. Not tried on the robot yet. Before that there was no sound. Sound and the microphone button exist only in the more-info dialog (dashboard cards are always muted), the button also needs HTTPS and the preview feature "Two-way audio". If it still fails there, enable debug logging: `live_view_webrtc` logs the kind, direction and port 0 of each media of offer and answer, which shows what the robot agrees to send and receive.
+- **Sound of the robot is not heard** on the phone, not important to the owner. The other direction works: the microphone button starts the voice call (`setAudioCallState`), the robot confirms it and plays the voice. The speaker icon is shown, so an audio track arrives. Not checked yet, in this order: (1) the phone: muted again after the video restarts, silent mode, sound on the earpiece; (2) Home Assistant opened over plain HTTP in the companion app: the app then sends the microphone in a second WebRTC session, and here a second session replaces the one of the video, so nobody plays the sound. The fix would be to serve two; (3) the robot sends nothing. For (3) set `custom_components.ecovacs.live_view_webrtc` to debug: it logs kind, direction and port 0 of each media of offer and answer. Ask the owner whether he uses the app or a browser, HTTPS or not, and whether the picture freezes while he talks.
 - There is no TURN server: a network that does not allow a direct connection gets no video.
 
 Not planned: schedules (Home Assistant automations do it), editing the map and no-go zones (set once in the app).

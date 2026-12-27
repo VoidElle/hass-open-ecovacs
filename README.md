@@ -25,9 +25,9 @@ entities, dashboards and automations stay as they are.
 - **Job**: sensors for the progress of the cleaning and of the mop washing and
   for the rooms left, and one for the firmware of the station.
 - **Buttons** to stop washing or drying the mop.
-- **Drive** (experimental, disabled by default): buttons for short moves, each
+- **Drive**: buttons for short moves, each
   followed by an automatic stop. Only forward was tried on a real robot: about
-  25 cm per press, but up to one and a half metres when it leaves the station.
+  25 cm per press, about 50 cm when it leaves the station.
   Use them only while you stand next to the robot, away from stairs. If Home
   Assistant or the network fails after a move, no stop is sent.
 - **Distance from station**: a diagnostic sensor, disabled by default.
@@ -43,10 +43,10 @@ entities, dashboards and automations stay as they are.
   Because the video does not pass through Home Assistant, the still picture of
   the camera (also for snapshots) is an empty one: set a dashboard card to the
   "live" camera view to see the video in it.
-- **Sound and microphone** of the live view (not confirmed yet) start with
-  the switch "Voice call", which is available while the video is open, or with
-  the microphone button, like the voice call of the app. The button is only in the more-info dialog of the camera, dashboard cards always play muted. It
-  needs HTTPS and the preview feature "Two-way audio" of Home Assistant.
+- **Microphone** of the live view: with its button you talk through the robot,
+  like the voice call of the app. The button is only in the more-info dialog of
+  the camera and needs HTTPS and the preview feature "Two-way audio" of Home
+  Assistant. The sound of the robot is not heard yet.
 
 ## Installation
 

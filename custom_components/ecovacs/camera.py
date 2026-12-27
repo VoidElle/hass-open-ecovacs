@@ -44,12 +44,13 @@ async def async_setup_entry(
     controller = config_entry.runtime_data
     if (live_view := controller.live_view) is None:
         return
-    # Up to 2026.12.3.2 there was a switch too, 2026.12.3.9 had a second camera
+    # Entities of earlier versions
     registry = er.async_get(hass)
     for device, _ in controller.extras:
         did = device.device_info["did"]
         for platform, unique_id in (
             ("switch", f"{did}_live_view"),
+            ("switch", f"{did}_voice_call"),
             ("camera", f"{did}_live_view_audio"),
         ):
             if entity_id := registry.async_get_entity_id(platform, DOMAIN, unique_id):

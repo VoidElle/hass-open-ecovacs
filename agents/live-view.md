@@ -5,7 +5,7 @@ description: Expert agent for the live view (robot camera) of the Ecovacs (Open)
 
 # Live view
 
-Optional: without a PIN in the options there is no camera entity and `websockets` is not installed. The video is confirmed on a DEEBOT T50 PRO OMNI Gen3, also over a mobile network without TURN; sound and microphone are not. Read [HANDOFF.md](../HANDOFF.md) first for the current state.
+Optional: without a PIN in the options there is no camera entity and `websockets` is not installed. The video is confirmed on a DEEBOT T50 PRO OMNI Gen3, also over a mobile network without TURN; the microphone too, the sound of the robot is not. Read [HANDOFF.md](../HANDOFF.md) first for the current state.
 
 ---
 
@@ -49,7 +49,7 @@ Before 2026.12.3.10 a second way existed: Home Assistant was the WebRTC peer (`a
 
 ### Sound and microphone
 Facts from the source of the frontend: dashboard cards always play muted; sound and the microphone button exist only in the more-info dialog; the button also needs the camera capability `two_way_audio` (declared), the preview feature "Two-way audio" and HTTPS. 
-The app only has sound after "Voice call" is pressed. It then sends `setAudioCallState {"state": 1, "clientId": "<session id>"}` to the robot, and `{"state": 0}` to end it (seen in the debug log of `deebot_client`, which also receives the commands of the app). `LiveViewWebRTCSession._call` does the same with the Kinesis client ID after the answer, but only when the browser sends its microphone (`audio sendrecv`): the owner does not want the microphone of the robot on just for watching, and the frontend does not tell when the viewer unmutes. To listen without the microphone there is the switch `voice_call`, available while the video is open. That this ID is the right one is not confirmed.
+The app only has sound after "Voice call" is pressed. It then sends `setAudioCallState {"state": 1, "clientId": "<session id>"}` to the robot, and `{"state": 0}` to end it (seen in the debug log of `deebot_client`, which also receives the commands of the app). `LiveViewWebRTCSession._call` does the same with the Kinesis client ID after the answer, but only when the browser sends its microphone (`audio sendrecv`): the owner does not want the microphone of the robot on just for watching, and the frontend does not tell when the viewer unmutes. There was a switch for it in 2026.12.3.13 and .14, removed as the microphone button does the same. Confirmed on the robot: the voice of the user is heard there.
 
 To see what the robot agrees to, enable debug logging: offer and answer are summed up per media (kind, direction, port 0).
 

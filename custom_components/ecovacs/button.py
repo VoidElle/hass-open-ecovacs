@@ -93,8 +93,6 @@ DRIVE_ENTITY_DESCRIPTIONS = tuple(
         direction=direction,
         key=key,
         translation_key=key,
-        # Not tried on a real robot yet
-        entity_registry_enabled_default=False,
     )
     for key, direction in (
         ("move_forward", Direction.FORWARD),

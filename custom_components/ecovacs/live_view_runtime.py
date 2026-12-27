@@ -112,10 +112,6 @@ class LiveViewRuntime:
         session = self._sessions.get(did)
         return session is not None and session.answered
 
-    def answered_session(self, did: str) -> LiveViewWebRTCSession | None:
-        """Return the session of a robot whose video is open."""
-        return self._sessions[did] if self.is_streaming(did) else None
-
     @callback
     def async_open_webrtc(
         self,
