@@ -2,7 +2,7 @@
 
 State of the project for whoever continues it, a person or a coding agent. Read it before you start and update it in the same commit as your change.
 
-Last update: 2026-12-27, version `2026.12.3.11`.
+Last update: 2026-12-27, version `2026.12.3.12`.
 
 ## In short
 
@@ -30,14 +30,15 @@ In the order that makes most sense:
 6. Optional: read the key of the Ecovacs app in `login2.py` from `deebot_client.authentication` instead of holding a copy. It is public, not a leak.
 7. **Current room sensor**: works on the robot (it followed a cleaning of one room and the way back). `deebot-client` PR #2118 would return the outlines, then `rooms.py` can go.
 8. Optional: robot position as sensors, furniture and carpets on the map, a local fallback through Matter.
-9. Commands not known yet, although the robot reports the settings: pets, carpets first, stain detection, off-peak charging.
+9. Commands not known yet, although the robot reports the settings: pets, carpets first, stain detection.
+10. Seen from the app in the debug log of `deebot_client` (2026-12-27), not used here. Answers of the T50, set commands not seen: `getWorkProgressReport` `{"clean":21,"dry":0,"wash":0}` (also pushed as `onWorkProgressReport`: progress sensors), `getFillLight` `{"level":1,"videoMode":2,"workMode":1}` (light of the camera), `getVideoRemind` `{"state":3,"supports":"1,2,3"}` (probably the announcement when the video opens), `getChargeTime` `{"enable":0,"start":"22:0","end":"8:0"}` (off-peak charging), `getNextSched`, `getStationInfo` (model and firmware of the station), `getCleanDataUpdate_V3` (rooms of the running job with their status). To learn a set command: change the setting in the app and search the log for its name.
+11. The app does not use Kinesis for the video, but its own signalling through MQTT (`iceStart.call`, `iceOffer`, `iceCandidate`, `iceStop.call`), with STUN and TURN servers and a data channel. A possible way if Kinesis fails, or to get TURN.
 
 **Written, only tested with a simulated robot. The entities are disabled by default until they worked on the real one:**
 - **Driving** (`drive.py`): find out whether a move is a step or lasts until `stop`, whether `stop` stops it, and what state the robot reports after it left the station. `deebot-client` turns idle into docked if the last state was docked, so the turns, backward and stop may stay refused outside the station. The planned fix is to use the distance from the station (sensor `station_distance`, unit not verified).
 
 **Live view** (`live_view_webrtc.py`): the browser connects to the robot itself. The owner tried it on the real robot with 2026.12.3.9, also over 4G: the video works with much less delay than the MJPEG camera it replaced, which is removed since 2026.12.3.10. Open:
-- **Sound and microphone**: since 2026.12.3.11 the "voice call" of the app is started with the video, not tried on the robot yet. Before that there was no sound. Sound and the microphone button exist only in the more-info dialog (dashboard cards are always muted), the button also needs HTTPS and the preview feature "Two-way audio". If it still fails there, enable debug logging: `live_view_webrtc` logs the kind, direction and port 0 of each media of offer and answer, which shows what the robot agrees to send and receive.
-- The version without the MJPEG camera has only been tested with fakes.
+- **Sound and microphone**: since 2026.12.3.11 the "voice call" of the app is started, since 2026.12.3.12 only when the viewer turns the microphone on. Not tried on the robot yet. Before that there was no sound. Sound and the microphone button exist only in the more-info dialog (dashboard cards are always muted), the button also needs HTTPS and the preview feature "Two-way audio". If it still fails there, enable debug logging: `live_view_webrtc` logs the kind, direction and port 0 of each media of offer and answer, which shows what the robot agrees to send and receive.
 - There is no TURN server: a network that does not allow a direct connection gets no video.
 
 Not planned: schedules (Home Assistant automations do it), editing the map and no-go zones (set once in the app).

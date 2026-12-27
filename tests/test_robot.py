@@ -33,8 +33,6 @@ from custom_components.ecovacs import drive, live_view
 from custom_components.ecovacs.config_flow import EcovacsConfigFlow
 from custom_components.ecovacs.diagnostics import async_get_config_entry_diagnostics
 from custom_components.ecovacs.live_view_webrtc import (
-    _answers_listener,
-    _asks_both_ways,
     _media_summary,
 )
 from homeassistant.components.camera import StreamType
@@ -384,68 +382,35 @@ async def audio(
         yield fake
 
 
-@pytest.mark.parametrize("refused", [False, True])
+@pytest.mark.parametrize(
+    ("direction", "refused", "tries"),
+    [("sendrecv", False, 1), ("sendrecv", True, 2), ("recvonly", False, 0)],
+)
 async def test_voice_call(
-    audio: SimpleNamespace, robot: FakeRobot, refused: bool
+    audio: SimpleNamespace, robot: FakeRobot, direction: str, refused: bool, tries: int
 ) -> None:
-    """Sound needs the voice call of the app, which ends with the video."""
-    start = ("setAudioCallState", {"state": 1, "clientId": "viewer"})
+    """The microphone starts the voice call of the app, it ends with the video."""
     if refused:
         robot.rejected["setAudioCallState"] = (1, "busy")
-    await offer(audio)
+    await audio.camera.async_handle_async_webrtc_offer(
+        f"m=audio 9 X 111\r\na={direction}\r\nm=video 9 X 96\r\na=recvonly\r\n",
+        "one",
+        audio.messages.append,
+    )
     await asyncio.sleep(0.05)
-    robot.sent.clear()
     audio.sockets[0].receive("SDP_ANSWER", {"sdp": "robot-answer"})
     await asyncio.sleep(0.1)
-    calls = [command for command in robot.sent if command[0] == start[0]]
-    assert calls == [start] * (2 if refused else 1)
+    start = ("setAudioCallState", {"state": 1, "clientId": "viewer"})
+    assert [command for command in robot.sent if command[0] == start[0]] == [
+        start
+    ] * tries
 
     robot.sent.clear()
     audio.camera.close_webrtc_session("one")
     await asyncio.sleep(0.05)
     ended = ("setAudioCallState", {"state": 0}) in robot.sent
-    assert ended is not refused
+    assert ended is (tries == 1)
     assert alone()
-
-
-def test_audio_directions() -> None:
-    """The robot is asked like by the app, the browser gets what it offered."""
-    sdp = "v=0\r\nm=audio 9 X 111\r\na=mid:0\r\n{}m=video 9 X 96\r\na=recvonly\r\n"
-    listening, talking, silent, both, sending = (
-        sdp.format(line)
-        for line in (
-            "a=recvonly\r\n",
-            "a=sendrecv\r\n",
-            "a=inactive\r\n",
-            "",
-            "a=sendonly\r\n",
-        )
-    )
-    assert _asks_both_ways(listening) == talking
-    assert _asks_both_ways(talking) == talking
-    assert _answers_listener(talking) == sending
-    assert _answers_listener(both) == sending
-    assert _answers_listener(sending) == sending
-    assert _answers_listener(listening) == silent
-
-
-@pytest.mark.parametrize(
-    ("offered", "asked", "answered"),
-    [("recvonly", "sendrecv", "sendonly"), ("sendrecv", "sendrecv", "sendrecv")],
-)
-async def test_webrtc_audio(
-    audio: SimpleNamespace, offered: str, asked: str, answered: str
-) -> None:
-    """The answer only changes for a browser without the microphone."""
-    sdp = "m=audio 9 X 111\r\na={}\r\n"
-    await audio.camera.async_handle_async_webrtc_offer(
-        sdp.format(offered), "one", audio.messages.append
-    )
-    await asyncio.sleep(0.02)
-    assert audio.sockets[0].sent[0][1]["sdp"] == sdp.format(asked)
-    audio.sockets[0].receive("SDP_ANSWER", {"sdp": sdp.format("sendrecv")})
-    await asyncio.sleep(0.02)
-    assert audio.messages[0].answer == sdp.format(answered)
 
 
 async def offer(audio: SimpleNamespace, session_id: str = "one") -> None:

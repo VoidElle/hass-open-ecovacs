@@ -40,7 +40,7 @@ Before 2026.12.3.10 a second way existed: Home Assistant was the WebRTC peer (`a
 ## Rules
 
 - **Only viewers start the camera.** No start on setup, on a still image (`async_camera_image`) or from a timer. The owner asked for no switch and no time limit.
-- The offer of the browser keeps its codec numbers, they have to stay its own. Only the direction of the audio changes when the browser just listens: the app always offers `sendrecv`, so the robot is asked for that, and its answer is turned back into what the browser accepts. Whether this brings the sound is not confirmed.
+- The offer of the browser is passed on as it is: its codec numbers have to stay its own.
 - Never import `live_view*.py` at the top of a module that is always loaded, and never add `LIVE_VIEW_REQUIREMENTS` to `manifest.json`: a failed installation would take the robot down.
 - Never log or return the PIN, credentials, signed URLs, SDP or candidates. `websockets` logs them at debug level, hence its own logger; errors are logged by type only. The PIN is redacted in `diagnostics.py`, but the **options of the config entry hold it in plain text**: do not read them with a tool.
 - Opening the stream turns on a camera in somebody's home: ask before testing on a real robot.
@@ -49,7 +49,7 @@ Before 2026.12.3.10 a second way existed: Home Assistant was the WebRTC peer (`a
 
 ### Sound and microphone
 Facts from the source of the frontend: dashboard cards always play muted; sound and the microphone button exist only in the more-info dialog; the button also needs the camera capability `two_way_audio` (declared), the preview feature "Two-way audio" and HTTPS. 
-The app only has sound after "Voice call" is pressed. It then sends `setAudioCallState {"state": 1, "clientId": "<session id>"}` to the robot, and `{"state": 0}` to end it (seen in the debug log of `deebot_client`, which also receives the commands of the app). `LiveViewWebRTCSession._call` does the same with the Kinesis client ID after the answer. That this ID is the right one is not confirmed.
+The app only has sound after "Voice call" is pressed. It then sends `setAudioCallState {"state": 1, "clientId": "<session id>"}` to the robot, and `{"state": 0}` to end it (seen in the debug log of `deebot_client`, which also receives the commands of the app). `LiveViewWebRTCSession._call` does the same with the Kinesis client ID after the answer, but only when the browser sends its microphone (`audio sendrecv`): the owner does not want the microphone of the robot on just for watching, and the frontend does not tell when the viewer unmutes. So there is also no sound without the microphone button. That this ID is the right one is not confirmed.
 
 To see what the robot agrees to, enable debug logging: offer and answer are summed up per media (kind, direction, port 0).
 

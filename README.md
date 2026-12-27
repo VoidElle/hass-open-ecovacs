@@ -40,10 +40,10 @@ entities, dashboards and automations stay as they are.
   Because the video does not pass through Home Assistant, the still picture of
   the camera (also for snapshots) is an empty one: set a dashboard card to the
   "live" camera view to see the video in it.
-- **Sound and microphone** of the live view are not confirmed yet. Dashboard
-  cards always play muted: sound and the microphone button exist only in the
-  more-info dialog of the camera. The button also needs HTTPS and the preview
-  feature "Two-way audio" of Home Assistant.
+- **Sound and microphone** of the live view (not confirmed yet) start together
+  with the microphone button, like the voice call of the app. The button is only
+  in the more-info dialog of the camera, dashboard cards always play muted. It
+  needs HTTPS and the preview feature "Two-way audio" of Home Assistant.
 
 ## Installation
 

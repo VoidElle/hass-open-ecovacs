@@ -11,7 +11,6 @@ from collections.abc import Awaitable, Callable
 import contextlib
 import json
 import logging
-import re
 from typing import TYPE_CHECKING, Any
 import uuid
 
@@ -67,40 +66,9 @@ def _media_summary(sdp: str) -> str:
     )
 
 
-def _change_audio(sdp: str, changes: dict[str, str]) -> str:
-    """Return the SDP with other directions of the audio."""
-    sections = re.split(r"(?m)^(?=m=)", sdp)
-    for index, section in enumerate(sections):
-        if not section.startswith("m=audio "):
-            continue
-        found = re.search(rf"(?m)^a=({'|'.join(_DIRECTIONS)})(?=\r?$)", section)
-        # An SDP without a direction means sendrecv
-        new = changes.get(found[1] if found else "sendrecv")
-        if new is None:
-            continue
-        sections[index] = (
-            f"{section[: found.start()]}a={new}{section[found.end() :]}"
-            if found
-            else f"{section}a={new}\r\n"
-        )
-    return "".join(sections)
-
-
-def _asks_both_ways(offer_sdp: str) -> str:
-    """Return the offer of a listening browser as the app would make it.
-
-    The app always offers sound in both directions. Without the microphone the
-    browser only offers to listen.
-    """
-    return _change_audio(offer_sdp, {"recvonly": "sendrecv"})
-
-
-def _answers_listener(answer_sdp: str) -> str:
-    """Return the answer to it as the browser expects it.
-
-    A browser refuses an answer that wants more than it offered.
-    """
-    return _change_audio(answer_sdp, {"sendrecv": "sendonly", "recvonly": "inactive"})
+def _has_microphone(offer_sdp: str) -> bool:
+    """Return if the browser sends sound. Without it it only offers to listen."""
+    return "audio sendrecv" in _media_summary(offer_sdp).split(", ")
 
 
 class LiveViewWebRTCSession:
@@ -125,8 +93,7 @@ class LiveViewWebRTCSession:
         self._device = device
         self._call_sent = False
         self._robot = robot
-        self._offer_sdp = _asks_both_ways(offer_sdp)
-        self._listener = self._offer_sdp != offer_sdp
+        self._offer_sdp = offer_sdp
         self._send_message = send_message
         self._prepare = prepare
         self._on_end = on_end
@@ -188,7 +155,7 @@ class LiveViewWebRTCSession:
                     ssl=get_default_context(),
                 )
                 _LOGGER.debug("Offer: %s", _media_summary(self._offer_sdp))
-                # Else as the browser made it: the codec numbers have to stay its own
+                # As the browser made it: the codec numbers have to stay its own
                 await websocket.send(
                     live_view._message(
                         "SDP_OFFER",
@@ -200,8 +167,12 @@ class LiveViewWebRTCSession:
                 with contextlib.suppress(websockets.ConnectionClosed):
                     async for raw in websocket:
                         self._handle(raw)
-                        if self.answered and caller is None:
-                            deadline.reschedule(None)
+                        if not self.answered:
+                            continue
+                        deadline.reschedule(None)
+                        # Home Assistant does not tell when the sound is turned
+                        # on, only a new offer when the microphone is
+                        if caller is None and _has_microphone(self._offer_sdp):
                             caller = asyncio.create_task(self._call(info.client_id))
                 if not self.answered:
                     raise ConnectionError("Signalling closed before the answer")
@@ -289,8 +260,6 @@ class LiveViewWebRTCSession:
                 elif not self.answered:
                     answer = str(payload["sdp"])
                     _LOGGER.debug("Answer: %s", _media_summary(answer))
-                    if self._listener:
-                        answer = _answers_listener(answer)
                     self._send_message(WebRTCAnswer(answer))
                     self.answered = True
                     for early in self._early:
