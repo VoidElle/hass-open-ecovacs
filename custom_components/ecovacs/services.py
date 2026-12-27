@@ -18,6 +18,7 @@ class EcovacsService(StrEnum):
     RAW_GET_POSITIONS = "raw_get_positions"
     CLEAN_ZONE = "clean_zone"
     GO_TO_POINT = "go_to_point"
+    SET_ROOM_SEQUENCE = "set_room_sequence"
 
 
 _COORDINATE = vol.All(
@@ -56,4 +57,13 @@ def async_setup_services(hass: HomeAssistant) -> None:
         entity_domain=VACUUM_DOMAIN,
         schema={vol.Required("x"): _COORDINATE, vol.Required("y"): _COORDINATE},
         func="async_go_to_point",
+    )
+    service.async_register_platform_entity_service(
+        hass,
+        DOMAIN,
+        EcovacsService.SET_ROOM_SEQUENCE,
+        entity_domain=VACUUM_DOMAIN,
+        # No ensure_list: an empty value must not reset the saved sequence
+        schema={vol.Required("rooms"): [cv.positive_int]},
+        func="async_set_room_sequence",
     )

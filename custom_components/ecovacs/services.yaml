@@ -36,3 +36,14 @@ go_to_point:
           min: -1000000
           max: 1000000
           mode: box
+set_room_sequence:
+  target:
+    entity:
+      domain: vacuum
+      integration: ecovacs
+  fields:
+    rooms:
+      required: true
+      example: "[3, 1, 2]"
+      selector:
+        object:

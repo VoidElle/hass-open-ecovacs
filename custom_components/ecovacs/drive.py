@@ -18,7 +18,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 
-from .commands import RawCommand, async_execute
+from .commands import RawCommand, async_execute, video_job_command
 from .const import DOMAIN
 from .extras import DeviceExtras
 
@@ -47,6 +47,36 @@ class Direction(StrEnum):
 
 def _move(direction: Direction) -> RawCommand:
     return RawCommand("move", {"act": direction.value})
+
+
+async def async_start_video_job(
+    device: Device, extras: DeviceExtras, command: RawCommand
+) -> None:
+    """Send the robot to a point or on patrol, unless it or its station works.
+
+    The app does not patrol over a running cleaning either, it asks to end it
+    first. With a paused cleaning or a busy station it was not seen: refusing
+    then is our choice.
+    """
+    event = device.events.get_last_event(StateEvent)
+    station = device.events.get_last_event(StationEvent)
+    key = None
+    if event is None:
+        key = "drive_state_unknown"
+    elif (
+        event.state in (State.CLEANING, State.RETURNING)
+        or extras.room_job
+        or not (extras.video_job or event.state in (State.IDLE, State.DOCKED))
+    ):
+        key = "video_job_robot_busy"
+    elif station and station.state != StationState.IDLE:
+        key = "video_job_station_busy"
+    if key:
+        raise ServiceValidationError(translation_domain=DOMAIN, translation_key=key)
+    if extras.video_job:
+        # The app stops the running job right before it starts another
+        await async_execute(device, video_job_command("stop"))
+    await async_execute(device, command)
 
 
 class Driver:

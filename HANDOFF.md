@@ -2,7 +2,7 @@
 
 State of the project for whoever continues it, a person or a coding agent. Read it before you start and update it in the same commit as your change.
 
-Last update: 2026-12-27, version `2026.12.3.20`.
+Last update: 2026-12-27, version `2026.12.3.21`.
 
 ## In short
 
@@ -24,6 +24,7 @@ Work that touches several areas: start with the agent of the main one and read t
 - `2026.12.3.17` added the settings captured from the app (features 9, 10, 12-14, 17, 23-27, 29, 30 of [APP_FEATURES.md](APP_FEATURES.md)). Still to check with the owner: that changing them works and whether a change in the app is pushed. `select.wash_temperature` kept its id but is now the washing method with other options: no automation or script uses it, a card of his dashboard still calls it "Temperatura acqua".
 - `2026.12.3.18` fixes an entity that stayed away when the robot pushed only some values before its first answer, and removes the serial number of the station from the diagnostics. Pushed, not installed.
 - `2026.12.3.19` (with `2026.12.3.20`, which sends pause and stop with all the fields of the app) adds video quality, video light, recording reminder, `ecovacs.go_to_point` and a patrol button (features 31-33, 35, 36), and follows the robot state "video". Pushed, not installed, nothing tried from Home Assistant. To try with the owner next to the robot: the three selects (also with no video open, and whether the quality changes our live view), then point, patrol, pause, stop, return to base. Start on a paused point or patrol is refused: no resume command is known.
+- `2026.12.3.21` adds `ecovacs.set_room_sequence` (feature 6) and refuses go to point and patrol while the robot or station works, also with the state unknown; a running point or patrol is stopped before the next one. During a cleaning this matches the app (seen on the robot: it asks to end the cleaning first); with a paused cleaning or a busy station, mop drying included, it is our choice. The switch extreme passage is the whole feature 10 (off = anti-jam passage). Pushed, not installed, nothing tried from Home Assistant. To try with the owner: save a sequence (it changes a setting), compare in the app, reset with an empty list; whether room and whole home cleanings follow it is not known.
 - His dashboard is not in this repo. It now has the drive buttons under the video and explanatory texts above unclear controls. Those texts describe how such robots usually work, they were not checked against the T50, and the pages were not seen rendered.
 - The drive buttons are enabled by default only for new installations: Home Assistant keeps the state of entities it already knows. The owner's were enabled by hand.
 - Debug logging of `deebot_client` was still **on** on 2026-12-27 at 20:42 (an earlier note said it was off: the warning level seen was the one of the integration `ecovacs`, not of the library). Remind the owner to turn it off. The debug log holds ids of the robot and the account, a hash of the video PIN and temporary AWS credentials: never share or commit it.

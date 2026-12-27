@@ -20,7 +20,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from .commands import VIDEO_JOB_CLASSES, async_execute, patrol, stop_station_action
 from .const import SUPPORTED_LIFESPANS, SUPPORTED_STATION_ACTIONS
 from .controller import EcovacsConfigEntry
-from .drive import MOVE_CLASSES, Direction, Driver
+from .drive import MOVE_CLASSES, Direction, Driver, async_start_video_job
 from .entity import (
     EcovacsCapabilityEntityDescription,
     EcovacsDescriptionEntity,
@@ -267,6 +267,4 @@ class EcovacsPatrolButtonEntity(EcovacsEntity[None], ButtonEntity):
     @override
     async def async_press(self) -> None:
         """Press the button."""
-        await async_execute(self._device, patrol())
-        # It replaces a room cleaning
-        self._extras.async_forget_room_job()
+        await async_start_video_job(self._device, self._extras, patrol())

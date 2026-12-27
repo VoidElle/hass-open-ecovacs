@@ -31,6 +31,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import slugify
 
 from .commands import (
+    ROOM_SEQUENCE_CLASSES,
     VIDEO_JOB_CLASSES,
     RawCommand,
     async_execute,
@@ -38,10 +39,12 @@ from .commands import (
     free_clean_zones,
     go_to_point,
     needs_free_clean,
+    set_room_sequence,
     video_job_command,
 )
 from .const import DOMAIN
 from .controller import EcovacsConfigEntry
+from .drive import async_start_video_job
 from .entity import EcovacsEntity, EcovacsLegacyEntity
 from .extras import DeviceExtras
 from .util import get_name_key
@@ -214,6 +217,17 @@ class EcovacsLegacyVacuum(EcovacsLegacyEntity, StateVacuumEntity):
             translation_key="vacuum_send_command_not_supported",
             translation_placeholders={
                 "command": "clean_zone",
+                "name": self.device.vacuum.get("nick") or self.device.vacuum["did"],
+            },
+        )
+
+    async def async_set_room_sequence(self, rooms: list[int]) -> None:
+        """Save the order in which the robot cleans rooms."""
+        raise ServiceValidationError(
+            translation_domain=DOMAIN,
+            translation_key="vacuum_send_command_not_supported",
+            translation_placeholders={
+                "command": "set_room_sequence",
                 "name": self.device.vacuum.get("nick") or self.device.vacuum["did"],
             },
         )
@@ -520,9 +534,38 @@ class EcovacsVacuum(
                     "name": info.get("nick", info["name"]),
                 },
             )
-        await async_execute(self._device, go_to_point(x, y))
-        # It replaces a room cleaning
-        self._extras.async_forget_room_job()
+        await async_start_video_job(self._device, self._extras, go_to_point(x, y))
+
+    async def async_set_room_sequence(self, rooms: list[int]) -> None:
+        """Save the order in which the robot cleans rooms."""
+        if self._device.device_info["class"] not in ROOM_SEQUENCE_CLASSES:
+            info = self._device.device_info
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="vacuum_send_command_not_supported",
+                translation_placeholders={
+                    "command": "set_room_sequence",
+                    "name": info.get("nick", info["name"]),
+                },
+            )
+        if self._room_event is None:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="room_map_unknown"
+            )
+        known = [room.id for room in self._room_event.rooms]
+        if len(set(rooms)) != len(rooms):
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="room_sequence_duplicate"
+            )
+        if unknown := [room for room in rooms if room not in known]:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="room_unknown",
+                translation_placeholders={"rooms": ", ".join(map(str, unknown))},
+            )
+        await async_execute(
+            self._device, set_room_sequence(self._room_event.map_id, known, rooms)
+        )
 
     async def async_raw_get_positions(
         self,

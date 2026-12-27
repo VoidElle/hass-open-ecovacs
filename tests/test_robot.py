@@ -1107,6 +1107,9 @@ def test_translations() -> None:
     english, italian = (
         json.loads((base / f"{language}.json").read_text()) for language in ("en", "it")
     )
+    # A plain string would not be shown as the text of an error
+    for texts in (english, italian):
+        assert all("message" in text for text in texts["exceptions"].values())
 
     def keys(value: dict, path: str = "") -> set[str]:
         return {
@@ -1645,3 +1648,162 @@ async def test_no_driving_during_patrol(
     await press(hass, "move_forward")
     assert moves(robot) == ["forward"]
     await hass.async_block_till_done()
+
+
+@pytest.mark.parametrize(
+    ("state", "station", "key"),
+    [
+        (State.CLEANING, StationState.IDLE, "video_job_robot_busy"),
+        (State.RETURNING, StationState.IDLE, "video_job_robot_busy"),
+        (State.PAUSED, StationState.IDLE, "video_job_robot_busy"),
+        (State.ERROR, StationState.IDLE, "video_job_robot_busy"),
+        (State.DOCKED, StationState.WASHING_MOP, "video_job_station_busy"),
+        (State.DOCKED, StationState.EMPTYING_DUSTBIN, "video_job_station_busy"),
+        (State.IDLE, StationState.DRYING_MOP, "video_job_station_busy"),
+    ],
+)
+async def test_no_video_job_while_busy(
+    hass: HomeAssistant,
+    robot: FakeRobot,
+    entry: ConfigEntry,
+    mqtt: AsyncMock,
+    state: State,
+    station: StationState,
+    key: str,
+) -> None:
+    """A working robot or station is not sent to a point or on patrol."""
+    events = entry.runtime_data.devices[0].events
+    events.notify(StationEvent(station))
+    events.notify(StateEvent(state))
+    await hass.async_block_till_done()
+    await assert_video_job_refused(hass, robot, key)
+
+
+@pytest.mark.parametrize("paused", [0, 1])
+async def test_no_video_job_during_rooms(
+    hass: HomeAssistant, mqtt: AsyncMock, robot: FakeRobot, paused: int
+) -> None:
+    """A running or paused room cleaning is not replaced, also while docked."""
+    await push(hass, mqtt, robot, "onWorkState", work_state(paused=paused))
+    await assert_video_job_refused(hass, robot, "video_job_robot_busy")
+
+
+async def test_no_video_job_with_unknown_state(
+    hass: HomeAssistant, robot: FakeRobot, entry: ConfigEntry, mqtt: AsyncMock
+) -> None:
+    """Nothing moves a robot whose state is not known."""
+    events = entry.runtime_data.devices[0].events
+    events._event_processing_dict[StateEvent].last_event = None
+    await assert_video_job_refused(hass, robot, "drive_state_unknown")
+
+
+async def assert_video_job_refused(
+    hass: HomeAssistant, robot: FakeRobot, key: str
+) -> None:
+    """Point and patrol send nothing and say why."""
+    sent = len(robot.sent)
+    for call in (go_to_point(hass, x=1, y=2), press(hass, "patrol")):
+        with pytest.raises(ServiceValidationError) as error:
+            await call
+        assert error.value.translation_key == key
+    assert len(robot.sent) == sent
+
+
+@pytest.mark.parametrize("paused", [0, 1])
+async def test_video_job_replaced(
+    hass: HomeAssistant, mqtt: AsyncMock, robot: FakeRobot, paused: int
+) -> None:
+    """A running or paused point or patrol is stopped before the next one."""
+    await push(hass, mqtt, robot, "onWorkState", video_state(paused=paused))
+    await press(hass, "patrol")
+    assert robot.sent[-2:] == [video_job("stop"), video_job("start", "patrol")]
+    await go_to_point(hass, x=1, y=2)
+    assert robot.sent[-2] == video_job("stop")
+    assert robot.sent[-1][1]["content"] == {"type": "mapPoint", "value": "1,2"}
+
+
+async def set_sequence(hass: HomeAssistant, rooms: object) -> None:
+    """Call the sequence action."""
+    await hass.services.async_call(
+        "ecovacs",
+        "set_room_sequence",
+        {"entity_id": entity(hass, "vacuum", "vacuum"), "rooms": rooms},
+        blocking=True,
+    )
+
+
+@pytest.fixture
+async def mapped(
+    hass: HomeAssistant, robot: FakeRobot, entry: ConfigEntry, mqtt: AsyncMock
+) -> None:
+    """Give the robot a map with three rooms."""
+    rooms = [Room("Kitchen", 5, ""), Room("Bathroom", 6, ""), Room("Office", 7, "")]
+    entry.runtime_data.devices[0].events.notify(RoomsEvent("100", rooms))
+    await hass.async_block_till_done()
+
+
+@pytest.mark.usefixtures("mapped")
+@pytest.mark.parametrize(
+    ("rooms", "indexes"),
+    [([7, 5, "6"], (2, 3, 1)), ([6], (0, 1, 0)), ([], (0, 0, 0))],
+)
+async def test_room_sequence(
+    hass: HomeAssistant, robot: FakeRobot, rooms: list, indexes: tuple
+) -> None:
+    """Every room of the map is sent with its position, as the app does."""
+    await set_sequence(hass, rooms)
+    assert robot.sent[-1] == (
+        "setMapSet_V2",
+        {
+            "mid": "100",
+            "subsets": [
+                {"index": index, "type": "ar", "act": "mod", "mssid": room}
+                for room, index in zip(("5", "6", "7"), indexes, strict=True)
+            ],
+        },
+    )
+
+
+@pytest.mark.usefixtures("mapped")
+@pytest.mark.parametrize(
+    ("rooms", "error", "key"),
+    [
+        ([5, 8], ServiceValidationError, "room_unknown"),
+        ([5, 5], ServiceValidationError, "room_sequence_duplicate"),
+        (None, vol.Invalid, None),
+        (["Kitchen"], vol.Invalid, None),
+    ],
+)
+async def test_wrong_room_sequence(
+    hass: HomeAssistant,
+    robot: FakeRobot,
+    rooms: list | None,
+    error: type[Exception],
+    key: str | None,
+) -> None:
+    """Nothing is sent for what is no sequence of this map."""
+    sent = len(robot.sent)
+    with pytest.raises(error) as raised:
+        await set_sequence(hass, rooms)
+    if key:
+        assert raised.value.translation_key == key
+    assert len(robot.sent) == sent
+
+
+@pytest.mark.usefixtures("mqtt")
+async def test_room_sequence_without_map(hass: HomeAssistant, robot: FakeRobot) -> None:
+    """Without the rooms of the map nothing is sent."""
+    sent = len(robot.sent)
+    with pytest.raises(ServiceValidationError) as error:
+        await set_sequence(hass, [])
+    assert error.value.translation_key == "room_map_unknown"
+    assert len(robot.sent) == sent
+
+
+@pytest.mark.usefixtures("mapped")
+async def test_refused_room_sequence(hass: HomeAssistant, robot: FakeRobot) -> None:
+    """A refusal reaches the user."""
+    robot.rejected["setMapSet_V2"] = (20012, "out of range")
+    with pytest.raises(HomeAssistantError) as error:
+        await set_sequence(hass, [5])
+    assert error.value.translation_key == "command_rejected"

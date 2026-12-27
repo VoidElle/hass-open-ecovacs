@@ -21,8 +21,8 @@ entities, dashboards and automations stay as they are.
   assistant and automatic firmware update. Entities only appear for what the
   robot answers.
 - **More settings of the app**: cleaning along the floor direction, extreme
-  passage, carpets first, fine carpet cleaning, carpet recognition sensitivity,
-  night vision fill light, dust collection power, forced operation without
+  passage (off means the app's anti-jam passage), carpets first, fine carpet
+  cleaning, carpet recognition sensitivity, night vision fill light, dust collection power, forced operation without
   water, mop auto-wash frequency, energy saving charging and cleaning solution
   dosing. The commands were
   seen from the app, but none of these entities was tried on a real robot, and
@@ -39,12 +39,20 @@ entities, dashboards and automations stay as they are.
 - **Video settings** of the app: video quality (HD, SD), video light and
   recording reminder. Not tried from Home Assistant; the robot was only seen to
   answer the quality while the video of the app was open.
+- **Room sequence** (T50 only): the action `ecovacs.set_room_sequence` saves in
+  the robot the order of the rooms, like the app. `rooms` is a list of room ids
+  (see the `rooms` attribute of the vacuum); left out rooms are not part of the
+  sequence and `[]` removes it. Not tried from Home Assistant, the saved
+  sequence is not shown, and whether cleanings started here follow it is not
+  known.
 - **Go to point and patrol** (T50 only): the action `ecovacs.go_to_point` with
   `x` and `y` in map coordinates and a patrol button. **Both move the robot**
   and were not tried from Home Assistant; only points the app itself lists were
   seen to work. Use them first while you stand next to the robot. Meanwhile the
   vacuum shows idle or paused. Pause, stop and return to base apply. A paused
-  one cannot be resumed from Home Assistant.
+  one cannot be resumed from Home Assistant. Both are refused while the robot
+  cleans, returns, is paused or in error, or the station washes, empties or
+  dries: stop the cleaning first. A running point or patrol is stopped first.
 - **Buttons** to stop washing or drying the mop.
 - **Drive**: buttons for short moves, each
   followed by an automatic stop. Only forward was tried on a real robot: about

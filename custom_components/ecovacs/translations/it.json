@@ -507,8 +507,23 @@
         "room_cleaning_running": {
             "message": "È già in corso la pulizia di alcune stanze. Fermala prima di pulire tutta la casa"
         },
+        "room_map_unknown": {
+            "message": "Le stanze della mappa non sono ancora note"
+        },
+        "room_sequence_duplicate": {
+            "message": "Una stanza è elencata più di una volta"
+        },
+        "room_unknown": {
+            "message": "Stanze non presenti nella mappa attuale: {rooms}"
+        },
         "video_job_paused": {
             "message": "L'arrivo a comando o la perlustrazione è in pausa e non si può riprendere da Home Assistant. Fermalo prima"
+        },
+        "video_job_robot_busy": {
+            "message": "Il robot sta pulendo, tornando, è in pausa o in errore. Termina prima la pulizia"
+        },
+        "video_job_station_busy": {
+            "message": "La stazione sta lavorando. Attendi che finisca"
         }
     },
     "options": {
@@ -549,6 +564,16 @@
                 }
             },
             "name": "Vai a un punto"
+        },
+        "set_room_sequence": {
+            "name": "Imposta sequenza stanze",
+            "description": "Salva nel robot l'ordine delle stanze, come la sequenza dell'app. Non provato da Home Assistant.",
+            "fields": {
+                "rooms": {
+                    "name": "Stanze",
+                    "description": "Id delle stanze nell'ordine di pulizia. Le stanze omesse non fanno parte della sequenza, un elenco vuoto la rimuove."
+                }
+            }
         }
     }
 }

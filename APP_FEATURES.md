@@ -51,7 +51,7 @@ labels. Goal: all of them in Home Assistant.
 38. Movimento (su, destra, giù, sinistra)
 39. Torna alla stazione
 
-## Status (2026-12-27, version 2026.12.3.20)
+## Status (2026-12-27, version 2026.12.3.21)
 
 Checked against the code only, not on the robot. "Seen" = recorded as seen on
 the real T50; "read" = only the read was answered; "built" = made from the app's
@@ -63,12 +63,12 @@ commands, not tried on the robot.
 | 2 | done | vacuum fan speed | no |
 | 3 | done, scale not verified | `number.water_amount` 0-50 | no |
 | 4 | done | select cleaning speed | read |
-| 5 | partial | `number.clean_count` (disabled by default); effect on room jobs not verified | no |
-| 6 | partial | order only per call (`clean_segments`); saved sequence needs capture | per call |
+| 5 | done, effect on room jobs not verified | `number.clean_count` (disabled by default), `setCleanCount` as the app | no |
+| 6 | built | action `ecovacs.set_room_sequence` (`setMapSet_V2`); the current sequence is not shown | no |
 | 7 | done | `switch.continuous_cleaning` (disabled by default) | no |
 | 8 | done | switch and two times | read |
 | 9 | built | switch (`floorDirectionClean`) | no |
-| 10 | partial | switch extreme passage (`extremePassage`), built; the other switch of the app not seen | no |
+| 10 | built | switch extreme passage (`extremePassage`): one choice of two, on = Passaggio estremo, off = Passaggio anti-inceppamento | no |
 | 11 | done | `switch.carpet_auto_fan_boost` (disabled by default) | no |
 | 12 | built | switch (`carpetCleaningFirst`) | no |
 | 13 | built | switch (`carpetCleaningFine`) | no |
@@ -76,7 +76,7 @@ commands, not tried on the robot.
 | 15 | not possible | no robot command; the owner: consider it not implementable | no |
 | 16 | done, mapping not verified | `switch.true_detect` (disabled by default), obstacle sensitivity | read |
 | 17 | built, inferred | switch (`setFillLight` `workMode`) | read |
-| 18 | partial | select mop extension; not confirmed to be TruEdge | read |
+| 18 | done | select mop extension is TruEdge (`setMopExpandState` `enable`) | read |
 | 19 | done | `switch.child_lock` (disabled by default) | no |
 | 20 | done | station button | no |
 | 21 | done | station button and stop | no |
@@ -93,13 +93,13 @@ commands, not tried on the robot.
 | 32 | built | select video light (`setFillLight` `videoMode`) | read |
 | 33 | built | select recording reminder (`setVideoRemind`) | read |
 | 34 | to build (dashboard) | grab the frame in the browser; the camera snapshot is empty | no |
-| 35 | built | action `ecovacs.go_to_point` (`clean_V2` `mapPoint`); moves the robot | no |
-| 36 | built | button patrol (`clean_V2` `patrol`); moves the robot | no |
+| 35 | built | action `ecovacs.go_to_point` (`clean_V2` `mapPoint`); moves the robot, refused while the robot or station works | no |
+| 36 | built | button patrol (`clean_V2` `patrol`); moves the robot, same refusal | no |
 | 37 | partial | microphone works, sound of the robot not heard | to robot only |
 | 38 | done | drive buttons | forward and stop |
 | 39 | done | vacuum return to base | not recorded |
 
-Totals: 15 done, 17 built, 5 partial, 1 to build, 1 not possible (15).
+Totals: 17 done, 19 built, 1 partial (37), 1 to build (34), 1 not possible (15).
 
 ## Bugs found by reading the code (none reproduced)
 
@@ -121,7 +121,8 @@ Totals: 15 done, 17 built, 5 partial, 1 to build, 1 not possible (15).
 ## Plan
 
 1. With the owner next to the robot: try return to base, backward and turns.
-2. Try the built settings on the robot (9, 10, 12-14, 17, 23-27, 29-33).
+2. Try the built settings on the robot (6, 9, 10, 12-14, 17, 23-27, 29-33). For 6
+   also check in the app, then whether room and whole home cleanings follow it.
 3. With the owner next to the robot: go to point and patrol (35, 36), pause,
    stop and return to base during them.
 4. Photo over the video (34, dashboard).
@@ -135,16 +136,17 @@ order of its options (31-33 confirmed by the owner).
 
 | # | Command | Data |
 |---|---------|------|
-| 6 | `setMapSet_V2` | `mid`, `subsets` of `type` "ar", `act` "mod", `mssid`, `index` = position in the sequence, 0 = none |
+| 5 | `setCleanCount` | `count` 1 or 2, the command of `deebot-client` |
+| 6 | `setMapSet_V2` | `mid`, `subsets` with every room: `type` "ar", `act` "mod", `mssid` (string), `index` = position in the sequence, 0 = none. Position read back as element 4 of a room in `getMapSet_V2` |
 | 7 | `setSwitchState` | `BreakPoint` 0/1 |
 | 9 | `setSwitchState` | `floorDirectionClean` 0/1 |
-| 10 | `setSwitchState` | `extremePassage` 0/1 (second switch of the app not seen) |
+| 10 | `setSwitchState` | `extremePassage` 1 = Passaggio estremo, 0 = Passaggio anti-inceppamento (one choice of two, confirmed by the owner) |
 | 11 | `setSwitchState` | `CarpetPressure` 0/1 |
 | 12 | `setSwitchState` | `carpetCleaningFirst` 0/1 |
 | 13 | `setSwitchState` | `carpetCleaningFine` 0/1 |
 | 14 | `setSwitchState` | `ultrasonicRecognizeLevel` 0/1 |
 | 17 | `setFillLight` | `level`, `videoMode`, `workMode` 0/1; `workMode` probably the night light, `videoMode` the video light (32, confirmed) |
-| 18 | `setMopExpandState` | `enable` 0/1, inferred |
+| 18 | `setMopExpandState` | `enable` 0/1, sent where 18 was toggled, right after 17. Our select sends the same field, with `level` |
 | 23 | `setAutoEmpty` | `enable`, `frequency` "auto" = Standard, "smart" = Alta frequenza |
 | 24 | `setAutoEmpty` | `intensity` 1 standard, 0 silent |
 | 25 | `setWashInfo` | `dryMop` 0/1; the app sends only the changed field |
@@ -170,7 +172,12 @@ Switches are read with `getSwitchState` `{"funcs": [names]}`, answered as
 probably not possible from Home Assistant. 1: is the work mode, `setWorkMode` `mode`;
 no `setCleanPreference` was seen.
 
-Not seen: the second switch of 10.
+Our set commands for 5, 10, 14 and 18 use the same command and field as the app.
+
+A patrol during a room cleaning: the app asks to end the cleaning, then sends the
+stop of 36 and about 0.1 s later the start; the robot answered `patrolling` with
+no idle message in between. With a paused cleaning or a busy station the app was
+not seen.
 
 **Feature 26 shows that `select.wash_temperature` is wrong on the T50**: its
 `mode` is the washing method, not a water temperature.

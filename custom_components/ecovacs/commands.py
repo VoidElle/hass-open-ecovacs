@@ -36,6 +36,9 @@ WORK_STATE_CLASSES = frozenset({"npwtuz"})
 # Robots that go to a point and patrol: DEEBOT T50 PRO OMNI Gen3
 VIDEO_JOB_CLASSES = frozenset({"npwtuz"})
 
+# Robots the app was seen saving a room sequence on: DEEBOT T50 PRO OMNI Gen3
+ROOM_SEQUENCE_CLASSES = frozenset({"npwtuz"})
+
 _FREE_CLEAN_ROOM = 1
 _FREE_CLEAN_RECTANGLE = 3
 _STATION_STOP = 4
@@ -226,6 +229,32 @@ def _video_job(act: str, kind: str) -> RawCommand:
             "mode": "",
             # Milliseconds and three characters
             "bdTaskID": f"{time.time_ns() // 1_000_000}{random.randrange(1000):03}",
+        },
+    )
+
+
+def set_room_sequence(
+    map_id: str, rooms: Iterable[int], sequence: Sequence[int]
+) -> RawCommand:
+    """Return the command that saves the order of rooms, as the app sends it.
+
+    Every room of the map is listed. The index is its position in the sequence,
+    0 if it is not part of it.
+    """
+    positions = {room: index for index, room in enumerate(sequence, 1)}
+    return RawCommand(
+        "setMapSet_V2",
+        {
+            "mid": map_id,
+            "subsets": [
+                {
+                    "index": positions.get(room, 0),
+                    "type": "ar",
+                    "act": "mod",
+                    "mssid": str(room),
+                }
+                for room in rooms
+            ],
         },
     )
 

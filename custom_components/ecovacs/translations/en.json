@@ -623,6 +623,15 @@
         "room_cleaning_running": {
             "message": "A room cleaning is already running. Stop it first to clean the whole home"
         },
+        "room_map_unknown": {
+            "message": "The rooms of the map are not known yet"
+        },
+        "room_sequence_duplicate": {
+            "message": "A room is listed more than once"
+        },
+        "room_unknown": {
+            "message": "Not a room of the current map: {rooms}"
+        },
         "setup_error": {
             "message": "Error during setup"
         },
@@ -640,6 +649,12 @@
         },
         "video_job_paused": {
             "message": "Going to a point or patrol is paused and cannot be resumed from Home Assistant. Stop it first"
+        },
+        "video_job_robot_busy": {
+            "message": "The robot is cleaning, returning, paused or in error. Stop the cleaning first"
+        },
+        "video_job_station_busy": {
+            "message": "The station is working. Wait until it is done"
         }
     },
     "options": {
@@ -692,6 +707,16 @@
         "raw_get_positions": {
             "description": "Retrieves a raw response containing the positions of the chargers and the device itself.",
             "name": "Get raw positions"
+        },
+        "set_room_sequence": {
+            "name": "Set room sequence",
+            "description": "Saves the order of the rooms in the robot, like the sequence of the app. Not tried from Home Assistant.",
+            "fields": {
+                "rooms": {
+                    "name": "Rooms",
+                    "description": "Room ids in cleaning order. Rooms left out are not part of the sequence, an empty list removes it."
+                }
+            }
         }
     }
 }

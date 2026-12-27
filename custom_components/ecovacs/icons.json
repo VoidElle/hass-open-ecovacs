@@ -433,6 +433,9 @@
     },
     "go_to_point": {
       "service": "mdi:map-marker"
+    },
+    "set_room_sequence": {
+      "service": "mdi:order-numeric-ascending"
     }
   }
 }

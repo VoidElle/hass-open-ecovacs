@@ -26,7 +26,7 @@ Keep the diff to the official files small: everything there has to be merged aga
 | `commands.py` | `RawCommand` (any name, keeps the answer), `async_execute` (raises on refusal), `free_clean_rooms`, `free_clean_zones`, `stop_station_action` | new |
 | `extras.py` | `Setting`, `SETTINGS`, `DeviceExtras`: probe, cache and change the settings `deebot-client` lacks; `station_errors` | new |
 | `rooms.py` | Room outlines from `MapInfoEvent` and the room around a position, for the `current_room` sensor | new |
-| `drive.py` | `Driver`: short moves, always followed by `stop`, and when they are allowed | new |
+| `drive.py` | `Driver`: short moves, always followed by `stop`, and when they are allowed; the same for point and patrol (`async_start_video_job`) | new |
 | `image.py` | Official map plus the map of the last cleaning (`CleanLogEvent.image_url`): HTTPS from Ecovacs hosts only, PNG or JPEG, no credentials sent. Whether the server needs them is **not verified** | changed |
 | `errors.py` | `describe_error`: Italian texts for error codes, English from `deebot-client` otherwise | new |
 | `time.py` | Do not disturb start and end | new |
@@ -50,6 +50,7 @@ Send with `RawCommand` through `async_execute(device, command)`. It raises a tra
 | Go to a point | `clean_V2 {"act":"start","content":{"type":"mapPoint","value":"X,Y"},"router":"plan"}` | Seen from the app with a point of `getMapPoint`. Action `ecovacs.go_to_point`, **not tried** |
 | Patrol | `clean_V2 {"act":"start","content":{"type":"patrol","value":"","count":"","donotClean":"","total":""},"router":"plan","mode":"","bdTaskID":"<ms + 3 chars>"}` | Button `patrol`, **not tried** |
 | Pause / stop of both | The command of patrol with `"act":"pause"` or `"stop"` and `"type":""` | As the app sends it, **not tried**. No resume command known |
+| Save the room sequence | `setMapSet_V2 {"mid":"<map id>","subsets":[{"index":N,"type":"ar","act":"mod","mssid":"<room id>"}, …]}`, every room of the map, `index` position from 1, 0 = not in the sequence | As the app sends it (answered `0`). Action `ecovacs.set_room_sequence`, **not tried**. `getMapSet_V2 {"mid","type":"ar"}` answers `subsets` compressed, 10 strings per room: [0] id, [1] name, [4] position, "0" = none; `deebot-client` reads id and name only. Whether `freeClean` or a whole home cleaning follows the sequence is not known |
 | Drive | `move {"act":"forward"\|"backward"\|"SpinLeft"\|"SpinRight"\|"stop"}` | Answers `ok`. **Even `stop` made the docked robot leave its station**. Without a stop a move lasts about 4 s. A stop sent while the robot leaves the station is lost. Buttons in `drive.py` |
 
 `freeClean` has no number of passes. The robot probably uses its own clean count setting (not verified).
@@ -58,6 +59,8 @@ Codes: `0` ok, `20003` command not supported, `20011` unknown type, `20012` valu
 
 ### State "video"
 During go to point and patrol `onWorkState` has `robotState.state` `video` and `videoState.type` `mappointing` or `patrolling`, which `deebot-client` does not handle. `DeviceExtras` reports idle or paused (`video_job`), and idle again when the robot says so afterwards. Other `videoState` types are ignored. While `video_job`: vacuum pause and stop send the commands above, return to base stops first as the app does, start on a paused job is refused, driving is refused unless paused.
+
+Point and patrol are refused (`async_start_video_job` in `drive.py`) when the state is unknown, the robot cleans, returns, is paused or in error, a room or zone cleaning runs or is paused, or the station works. During a point or patrol the new one is allowed, with a stop sent first. In the app (seen on the T50) a patrol during a room cleaning asks to end the cleaning, then sends the stop above and about 0.1 s later the patrol start; the robot went straight to `patrolling`, with no idle message. The app was not seen with a paused cleaning or a busy station: refusing then is our choice.
 
 ### Start during a room cleaning
 `start` with type `auto` replaces a running room cleaning with one of the whole home, and the robot shows `docked` while it washes the mop for that job. So `DeviceExtras` follows `onWorkState` (`cleanState.type` `freeClean`) and `vacuum.start` then raises `room_cleaning_running`, or sends `resume` if paused. An accepted room command counts for 60 s without a message, and an `idle` in that time is ignored as it may be late. Forgotten on another job, on idle, on stop, on return to base and offline. Verified on `npwtuz`, also that `start` is refused during the mop wash.
@@ -79,7 +82,7 @@ During go to point and patrol `onWorkState` has `robotState.state` `video` and `
 | `VIDEO_STATS` | `get/setVideoStats` | `definition` 0 HD, 1 SD; also `onLineUsers`. Answer without an open video not verified |
 | `VIDEO_REMIND` | `get/setVideoRemind` | recording reminder `state` 1 voice, 2 light, 3 both |
 | `AUTO_EMPTY` | `get/setAutoEmpty` | only `intensity` 1 standard, 0 silent, send `enable` and `frequency` back. `frequency` `auto` standard, `smart` high frequency, handled by `deebot-client` |
-| `SWITCH_STATES` | `get/setSwitchState` | get `{"funcs": [name]}`, answer and set `{name: 0/1}`: `floorDirectionClean`, `extremePassage`, `carpetCleaningFirst`, `carpetCleaningFine`, `ultrasonicRecognizeLevel`. One setting per name |
+| `SWITCH_STATES` | `get/setSwitchState` | get `{"funcs": [name]}`, answer and set `{name: 0/1}`: `floorDirectionClean`, `extremePassage`, `carpetCleaningFirst`, `carpetCleaningFine`, `ultrasonicRecognizeLevel`. One setting per name. `extremePassage` is the app's choice between "Passaggio estremo" (1) and "Passaggio anti-inceppamento" (0) |
 | `STATION_STATE` | `getStationState` | `content.error` list, read only |
 | `WORK_PROGRESS` | `getWorkProgressReport` | `clean`, `wash` in percent, pushed every second while washing. `dry` stays 0 also while drying, so it has no sensor |
 | `STATION_INFO` | `getStationInfo` | `wkVer` firmware of the station, `model` |
