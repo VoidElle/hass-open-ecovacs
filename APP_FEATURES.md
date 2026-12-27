@@ -51,7 +51,7 @@ labels. Goal: all of them in Home Assistant.
 38. Movimento (su, destra, giù, sinistra)
 39. Torna alla stazione
 
-## Status (2026-12-27, version 2026.12.3.19)
+## Status (2026-12-27, version 2026.12.3.20)
 
 Checked against the code only, not on the robot. "Seen" = recorded as seen on
 the real T50; "read" = only the read was answered; "built" = made from the app's
@@ -161,8 +161,8 @@ order of its options (31-33 confirmed by the owner).
 Switches are read with `getSwitchState` `{"funcs": [names]}`, answered as
 `{name: value}`; all five names used here are answered. It also knows `autoMop`.
 
-35 and 36 are paused and stopped with `clean_V2` `act` "pause" or "stop", empty
-content fields, `router` "plan", `mode` "". The app then sends `charge` `act`
+35 and 36 are paused and stopped with the command of 36, `act` "pause" or
+"stop" and an empty `type`. The app then sends `charge` `act`
 "go" to return. Meanwhile `onWorkState` has `robotState` `state` "video" with
 `videoState` `type` "mappointing" or "patrolling". No command to resume was seen.
 

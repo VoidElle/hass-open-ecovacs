@@ -205,26 +205,28 @@ def go_to_point(x: int, y: int) -> RawCommand:
 
 
 def patrol() -> RawCommand:
-    """Return the command that starts a patrol, as the app sends it."""
+    """Return the command that starts a patrol."""
+    return _video_job("start", "patrol")
+
+
+def video_job_command(act: str) -> RawCommand:
+    """Return the command that pauses or stops go to point and patrol."""
+    return _video_job(act, "")
+
+
+def _video_job(act: str, kind: str) -> RawCommand:
+    """Return a clean_V2 command with all the fields the app sends."""
     content = dict.fromkeys(("value", "count", "donotClean", "total"), "")
     return RawCommand(
         "clean_V2",
         {
-            "act": "start",
-            "content": {"type": "patrol", **content},
+            "act": act,
+            "content": {"type": kind, **content},
             "router": "plan",
             "mode": "",
             # Milliseconds and three characters
             "bdTaskID": f"{time.time_ns() // 1_000_000}{random.randrange(1000):03}",
         },
-    )
-
-
-def video_job_command(act: str) -> RawCommand:
-    """Return the command that pauses or stops go to point and patrol."""
-    return RawCommand(
-        "clean_V2",
-        {"act": act, "content": {"type": ""}, "router": "plan", "mode": ""},
     )
 
 

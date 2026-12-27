@@ -10,7 +10,7 @@ from pathlib import Path
 import ssl
 from types import SimpleNamespace
 from typing import Any
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import ANY, AsyncMock, MagicMock, patch
 
 from deebot_client.command import Command
 from deebot_client.device import Device
@@ -1543,25 +1543,10 @@ async def test_wrong_point(hass: HomeAssistant, robot: FakeRobot, data: dict) ->
 async def test_patrol(hass: HomeAssistant, robot: FakeRobot) -> None:
     """The button sends the patrol of the app."""
     await press(hass, "patrol")
-    name, args = robot.sent[-1]
-    task = args.pop("bdTaskID")
+    assert robot.sent[-1] == video_job("start", "patrol")
+    task = robot.sent[-1][1]["bdTaskID"]
     assert task.isdigit()
     assert len(task) == 16
-    assert (name, args) == (
-        "clean_V2",
-        {
-            "act": "start",
-            "content": {
-                "type": "patrol",
-                "value": "",
-                "count": "",
-                "donotClean": "",
-                "total": "",
-            },
-            "router": "plan",
-            "mode": "",
-        },
-    )
 
 
 @pytest.mark.usefixtures("mqtt")
@@ -1581,11 +1566,23 @@ def video_state(kind: str = "patrolling", paused: int = 0) -> dict:
     return data
 
 
-def video_job(act: str) -> tuple:
-    """Return the pause or stop of go to point and patrol."""
+def video_job(act: str, kind: str = "") -> tuple:
+    """Return the command of the app, with any task ID."""
     return (
         "clean_V2",
-        {"act": act, "content": {"type": ""}, "router": "plan", "mode": ""},
+        {
+            "act": act,
+            "content": {
+                "type": kind,
+                "value": "",
+                "count": "",
+                "donotClean": "",
+                "total": "",
+            },
+            "router": "plan",
+            "mode": "",
+            "bdTaskID": ANY,
+        },
     )
 
 

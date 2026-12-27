@@ -49,7 +49,7 @@ Send with `RawCommand` through `async_execute(device, command)`. It raises a tra
 | Start a scenario | `clean_V2 {"act":"start","content":{"type":"qcClean","value":"<id>"}}`, list with `getQuickCommand {"type":"1,2"}` | From a T90S, not implemented. The list is `[{"mid": …, "array": […]}]`; **the fields of a saved scenario are not known**, so read them from a robot that has one first |
 | Go to a point | `clean_V2 {"act":"start","content":{"type":"mapPoint","value":"X,Y"},"router":"plan"}` | Seen from the app with a point of `getMapPoint`. Action `ecovacs.go_to_point`, **not tried** |
 | Patrol | `clean_V2 {"act":"start","content":{"type":"patrol","value":"","count":"","donotClean":"","total":""},"router":"plan","mode":"","bdTaskID":"<ms + 3 chars>"}` | Button `patrol`, **not tried** |
-| Pause / stop of both | `clean_V2 {"act":"pause"\|"stop","content":{"type":""},"router":"plan","mode":""}` | The app sent empty content fields; we send only `type`, **not verified**. No resume command known |
+| Pause / stop of both | The command of patrol with `"act":"pause"` or `"stop"` and `"type":""` | As the app sends it, **not tried**. No resume command known |
 | Drive | `move {"act":"forward"\|"backward"\|"SpinLeft"\|"SpinRight"\|"stop"}` | Answers `ok`. **Even `stop` made the docked robot leave its station**. Without a stop a move lasts about 4 s. A stop sent while the robot leaves the station is lost. Buttons in `drive.py` |
 
 `freeClean` has no number of passes. The robot probably uses its own clean count setting (not verified).
