@@ -89,8 +89,7 @@ tried from Home Assistant yet**, so the table says what is known:
 | 38 | Move | drive buttons | Added; only forward and stop tried |
 | 39 | Return to the station | return to base | Upstream |
 
-Some of these entities are disabled by default. The commands behind the table are in
-[APP_FEATURES.md](APP_FEATURES.md), what is left to do in
+Some of these entities are disabled by default. What is left to do is in
 [OPEN_POINTS.md](OPEN_POINTS.md).
 
 Not in Home Assistant: scenarios, schedules (use automations), and editing the
@@ -220,8 +219,8 @@ merge it into `main` (see [agents/upstream.md](agents/upstream.md)).
     pip install -r requirements_test.txt
     python -m pytest
 
-The tests use a simulated robot. [HANDOFF.md](HANDOFF.md) has the current state and
-the rules, the folder `agents` holds instructions for coding agents.
+The tests use a simulated robot. The folder `agents` holds instructions for coding
+agents.
 
 ## Credits 🙏
 

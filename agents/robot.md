@@ -5,7 +5,7 @@ description: Expert agent for robot commands, settings and entities of the Ecova
 
 # Robot commands, settings and entities
 
-The integration lives in `custom_components/ecovacs/` and is the official Home Assistant one plus changes. Models, events and the cloud connection come from `deebot-client` (pinned in `manifest.json`), not from this repo. Read [HANDOFF.md](../HANDOFF.md) first for the current state.
+The integration lives in `custom_components/ecovacs/` and is the official Home Assistant one plus changes. Models, events and the cloud connection come from `deebot-client` (pinned in `manifest.json`), not from this repo.
 
 Protocol: JSON commands over the Ecovacs cloud (HTTPS), pushed messages over MQTT. Reference robot: DEEBOT T50 PRO OMNI Gen3, class `npwtuz`, firmware 1.20.0; its profile is `deebot_client/hardware/npwtuz.py`.
 

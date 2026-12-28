@@ -5,7 +5,7 @@ description: Expert agent for the live view (robot camera) of the Ecovacs (Open)
 
 # Live view
 
-Optional: without a PIN in the options there is no camera entity and `websockets` is not installed. The video is confirmed on a DEEBOT T50 PRO OMNI Gen3, also over a mobile network without TURN; the microphone too, the sound of the robot is not. Read [HANDOFF.md](../HANDOFF.md) first for the current state.
+Optional: without a PIN in the options there is no camera entity and `websockets` is not installed. The video is confirmed on a DEEBOT T50 PRO OMNI Gen3, also over a mobile network without TURN; the microphone too, the sound of the robot is not.
 
 ---
 

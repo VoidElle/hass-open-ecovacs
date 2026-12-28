@@ -5,7 +5,7 @@ description: Expert agent for updates, the login and releases of the Ecovacs (Op
 
 # Updates, login and releases
 
-This repo replaces the official `ecovacs` integration of Home Assistant, with the same domain. Read [HANDOFF.md](../HANDOFF.md) first for the current state.
+This repo replaces the official `ecovacs` integration of Home Assistant, with the same domain.
 
 ---
 
@@ -43,9 +43,9 @@ This repo replaces the official `ecovacs` integration of Home Assistant, with th
 ## Publishing
 
 1. `ruff check . && ruff format --check . && python -m pytest`
-2. Raise `version` in `manifest.json`: `<Home Assistant version>.<counter>`
+2. Raise `version` in `manifest.json` (semantic versioning, `X.Y.Z`)
 3. One commit per change, message in English: what and why
-4. Push `main`. There are no tags or releases yet: HACS follows the branch
+4. Push `main`, then publish a GitHub release `vX.Y.Z`: HACS follows the releases
 5. The owner updates in HACS and restarts
 
 ## Rules

@@ -1,8 +1,8 @@
 # Open points
 
-What is left, as of 2026-12-27, version `2026.12.3.22`. Remove a point when it is
-done and record the result in [APP_FEATURES.md](APP_FEATURES.md). Numbers in
-brackets are the features listed there.
+What is left, as of 2026-12-27, version `1.0.0`. Remove a point when it is
+done and record the result in the [README](README.md). Numbers in brackets are
+the features of its table.
 
 Anything that moves the robot, starts the station, opens the video or changes a
 setting needs the owner's yes, and the owner next to the robot if it moves.
