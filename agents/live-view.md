@@ -1,6 +1,6 @@
 ---
 name: live-view
-description: Expert agent for the live view (robot camera) of the Ecovacs (Open) integration. Use when working on camera.py, live_view.py, live_view_client.py, live_view_runtime.py, the video PIN, AWS Kinesis or WebRTC, sessions, two-way audio or driving the robot from the video.
+description: Expert agent for the live view (robot camera) of the Open Ecovacs integration. Use when working on camera.py, live_view.py, live_view_client.py, live_view_runtime.py, the video PIN, AWS Kinesis or WebRTC, sessions, two-way audio or driving the robot from the video.
 ---
 
 # Live view

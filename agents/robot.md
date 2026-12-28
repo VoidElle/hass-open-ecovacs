@@ -1,6 +1,6 @@
 ---
 name: robot
-description: Expert agent for robot commands, settings and entities of the Ecovacs (Open) integration. Use when working on room cleaning, new settings, scenarios, zones, station errors, translations, or anything in commands.py, extras.py, errors.py, vacuum.py, entity.py, select.py, switch.py, time.py, button.py, sensor.py or the deebot-client library.
+description: Expert agent for robot commands, settings and entities of the Open Ecovacs integration. Use when working on room cleaning, new settings, scenarios, zones, station errors, translations, or anything in commands.py, extras.py, errors.py, vacuum.py, entity.py, select.py, switch.py, time.py, button.py, sensor.py or the deebot-client library.
 ---
 
 # Robot commands, settings and entities

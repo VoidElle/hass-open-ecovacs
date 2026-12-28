@@ -1,6 +1,6 @@
 ---
 name: upstream
-description: Expert agent for updates, the login and releases of the Ecovacs (Open) integration. Use when a new Home Assistant or deebot-client version is out, when merging the upstream branch, when the login fails (errors 0003, 1013), when working on login2.py, config_flow.py or controller.py, or when publishing a version.
+description: Expert agent for updates, the login and releases of the Open Ecovacs integration. Use when a new Home Assistant or deebot-client version is out, when merging the upstream branch, when the login fails (errors 0003, 1013), when working on login2.py, config_flow.py or controller.py, or when publishing a version.
 ---
 
 # Updates, login and releases
