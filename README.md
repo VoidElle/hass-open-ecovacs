@@ -1,16 +1,41 @@
-# Ecovacs (Open)
+<div align="center">
+  <h1>Open Ecovacs</h1>
+  <p><em>Home Assistant Ecovacs integration with extra features for the DEEBOT T50 PRO OMNI Gen3</em></p>
+  <a href="https://github.com/VoidElle/hass-open-ecovacs/blob/main/custom_components/ecovacs/manifest.json"><img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2FVoidElle%2Fhass-open-ecovacs%2Fmain%2Fcustom_components%2Fecovacs%2Fmanifest.json&query=%24.version&label=version&style=flat-square" alt="version"></a>
+  <a href="https://github.com/VoidElle/hass-open-ecovacs/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue?style=flat-square" alt="license"></a>
+  <br>
+  <a href="https://hacs.xyz"><img src="https://img.shields.io/badge/HACS-Custom-orange?style=flat-square&logo=home-assistant-community-store" alt="HACS"></a>
+  <a href="https://www.home-assistant.io/"><img src="https://img.shields.io/badge/Home%20Assistant-%E2%89%A52026.12-41BDF5?style=flat-square&logo=home-assistant" alt="Home Assistant"></a>
+  <a href="https://github.com/VoidElle/hass-open-ecovacs"><img src="https://img.shields.io/badge/IoT%20class-Cloud%20Push-green?style=flat-square" alt="IoT class"></a>
+  <a href="https://github.com/VoidElle/hass-open-ecovacs/stargazers"><img src="https://img.shields.io/github/stars/VoidElle/hass-open-ecovacs?style=flat-square" alt="stars"></a>
+  <a href="https://github.com/VoidElle/hass-open-ecovacs/commits"><img src="https://img.shields.io/github/last-commit/VoidElle/hass-open-ecovacs?style=flat-square" alt="last commit"></a>
+</div>
+
+> **Disclaimer:** this is an unofficial, community-developed project. It is not affiliated with, endorsed by, or supported by ECOVACS. All product names and trademarks are the property of their respective owners. Use at your own risk, especially with commands that move the robot.
 
 The official [Ecovacs integration](https://www.home-assistant.io/integrations/ecovacs)
 of Home Assistant 2026.12.3 (upstream), plus our own implementations that bring
 it as close as possible to the Ecovacs app for one robot: the **DEEBOT T50 PRO
 OMNI Gen3** (class `npwtuz`).
 
-It has the same domain as the official integration and replaces it: devices,
-entities, dashboards and automations stay as they are. Other robots keep what
-the official integration gives them; the additions were made for the T50 and
-appear on another model only if it answers the same commands.
+> [!NOTE]
+> It has the same domain as the official integration and replaces it: devices,
+> entities, dashboards and automations stay as they are. Other robots keep what
+> the official integration gives them; the additions were made for the T50 and
+> appear on another model only if it answers the same commands.
 
-## Compared with the app
+## Why a fork 🍴
+
+- **Login**: the official integration cannot get the verification code any more
+  ([core#194725](https://github.com/home-assistant/core/issues/194725)).
+- **Missing features**: much of what the Ecovacs app does with the T50 PRO OMNI
+  Gen3 is not in the official integration, such as cleaning single rooms, the
+  live view, patrol and many settings.
+
+A custom integration with the same domain can deliver both now, without losing
+devices, entities, dashboards or automations.
+
+## Compared with the app 📱
 
 The 39 features of the app, as listed on a T50 PRO OMNI Gen3. Most additions
 were built from the commands the app sends to that robot. **Few of them were
@@ -71,7 +96,7 @@ Some of these entities are disabled by default. The commands behind the table ar
 Not in Home Assistant: scenarios, schedules (use automations), and editing the
 map, no-go zones and carpets.
 
-## What else it adds
+## What else it adds ✨
 
 - **Login** the way the current app does it. The official integration cannot get
   the verification code any more
@@ -93,11 +118,22 @@ Entities for the added settings appear only if the robot answers them. A change
 made in the app shows up when the robot reports it, otherwise after a reload or
 the action `homeassistant.update_entity`.
 
-## Installation
+## Installation 📦
 
-Back up Home Assistant first. Add this repository as a custom repository of
-type *Integration* in HACS, or copy `custom_components/ecovacs` to the
-`custom_components` folder of your configuration. Restart Home Assistant.
+> [!WARNING]
+> Back up Home Assistant first.
+
+### Via HACS (Recommended) ⭐
+
+[![Open in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=VoidElle&repository=hass-open-ecovacs&category=integration)
+
+Or add `https://github.com/VoidElle/hass-open-ecovacs` in HACS as a custom
+repository of type *Integration*, then download it. Restart Home Assistant.
+
+### Manual Installation 🔧
+
+Copy `custom_components/ecovacs` to the `custom_components` folder of your
+configuration. Restart Home Assistant.
 
 To go back to the official integration, delete the folder and restart.
 
@@ -105,13 +141,14 @@ The select "mop wash temperature" of versions before 2026.12.3.17 is now the
 washing method: automations with its old options `cold`, `warm`, `hot` or `max`
 have to be changed.
 
-## Use
+## Use 🚀
 
-### Commands that move the robot
+### Commands that move the robot 🕹️
 
-Try drive, patrol and go to a point first **while you stand next to the robot,
-away from stairs**. If Home Assistant or the network fails after a drive move, no
-stop is sent.
+> [!CAUTION]
+> Try drive, patrol and go to a point first **while you stand next to the robot,
+> away from stairs**. If Home Assistant or the network fails after a drive move,
+> no stop is sent.
 
 - **Drive**: each press is a short move with an automatic stop, about 25 cm
   forward, about 50 cm when it leaves the station.
@@ -131,7 +168,7 @@ data:
   y: 200
 ```
 
-### Room sequence and zones
+### Room sequence and zones 🧹
 
 `rooms` holds room ids, listed in the `rooms` attribute of the vacuum. Rooms left
 out are not part of the sequence, `[]` removes it. Whether cleanings started from
@@ -148,7 +185,7 @@ data:
 `ecovacs.clean_zone` cleans rectangles `[x1, y1, x2, y2]` in map coordinates. Its
 format comes from another model.
 
-### Live view, microphone and photo
+### Live view, microphone and photo 📹
 
 Enter the video PIN of the app in the options of the integration. The needed
 library is only installed then. The camera of the robot runs only while the video
@@ -174,7 +211,7 @@ cards:
     entity: camera.robot_live_view
 ```
 
-## Development
+## Development 🛠️
 
 The branch `upstream` holds unmodified copies of the official integration, `main`
 is that plus our changes. For a new Home Assistant version, import it there and
@@ -186,10 +223,20 @@ merge it into `main` (see [agents/upstream.md](agents/upstream.md)).
 The tests use a simulated robot. [HANDOFF.md](HANDOFF.md) has the current state and
 the rules, the folder `agents` holds instructions for coding agents.
 
-## Licence and credits
+## Credits 🙏
 
-GPL-3.0-or-later. Based on work of the Home Assistant authors (Apache-2.0),
-[ha-ecovacs-mower](https://github.com/nord-/ha-ecovacs-mower) (GPL-3.0),
-[ha-ecovacs-t90s](https://github.com/basschoren/ha-ecovacs-t90s) (Apache-2.0)
-and [ECOVACS Live View](https://github.com/imcdo17-cyber/home-assistant-ecovacs-live)
-(MIT). See [NOTICE](NOTICE). Not affiliated with Ecovacs.
+- [Home Assistant `ecovacs` integration](https://github.com/home-assistant/core/tree/2026.12.3/homeassistant/components/ecovacs)
+  (Apache-2.0): the base of this integration.
+- [deebot-client](https://github.com/DeebotUniverse/client.py): the library that
+  talks to the robot.
+- [ha-ecovacs-mower](https://github.com/nord-/ha-ecovacs-mower) (GPL-3.0) and
+  [its fork by Dogfight84](https://github.com/Dogfight84/ha-ecovacs-mower): the
+  new login.
+- [ha-ecovacs-t90s](https://github.com/basschoren/ha-ecovacs-t90s) (Apache-2.0):
+  commands, extras and live view.
+- [ECOVACS Live View](https://github.com/imcdo17-cyber/home-assistant-ecovacs-live)
+  (MIT): live view.
+
+## Licence 📄
+
+GPL-3.0-or-later. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
