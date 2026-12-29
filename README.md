@@ -83,9 +83,9 @@ tried from Home Assistant yet**, so the table says what is known:
 | 31 | Video quality | select HD, SD | Added; effect on the video in Home Assistant not known |
 | 32 | Video light | select | Added |
 | 33 | Recording reminder | select voice, light, both | Added |
-| 34 | Photo | dashboard card | Added; not tried in a browser or phone |
-| 35 | Go to a point | action `ecovacs.go_to_point` | Added; moves the robot |
-| 36 | Patrol | button | Added; moves the robot, cannot be resumed after a pause |
+| 34 | Photo | dashboard card | Added, tried |
+| 35 | Go to a point | action `ecovacs.go_to_point` | Added, tried; moves the robot |
+| 36 | Patrol | button | Added, tried; moves the robot, cannot be resumed after a pause |
 | 37 | Voice call | microphone button of the live view | Added, tried: you are heard, the robot is not |
 | 38 | Move | drive buttons | Added; only forward and stop tried |
 | 39 | Return to the station | return to base | Upstream |
@@ -104,6 +104,7 @@ map, no-go zones and carpets.
 - **Cleaning single rooms** of the T50, also through `vacuum.clean_area`. While
   such a cleaning runs, start does not replace it with one of the whole home: it
   shows an error, or resumes it if paused (resuming not verified on the robot).
+  Cleaning single rooms is tried on the T50.
 - **Live view** with little delay: the browser connects to the robot itself
   (WebRTC). Works on the T50, also over a mobile network.
 - **Sensors**: current room, progress of cleaning and mop washing, rooms left,
