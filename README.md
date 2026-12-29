@@ -1,4 +1,5 @@
 <div align="center">
+  <img src="https://raw.githubusercontent.com/VoidElle/hass-open-ecovacs/main/assets/banner.png" alt="Open Ecovacs for Home Assistant: rooms, live view, patrol and more for the DEEBOT T50 PRO OMNI" width="100%">
   <h1>Open Ecovacs</h1>
   <p><em>Home Assistant Ecovacs integration with extra features for the DEEBOT T50 PRO OMNI Gen3</em></p>
   <a href="https://github.com/VoidElle/hass-open-ecovacs/blob/main/custom_components/ecovacs/manifest.json"><img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2FVoidElle%2Fhass-open-ecovacs%2Fmain%2Fcustom_components%2Fecovacs%2Fmanifest.json&query=%24.version&label=version&style=flat-square" alt="version"></a>
