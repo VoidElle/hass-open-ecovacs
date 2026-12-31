@@ -912,6 +912,24 @@ async def test_start_during_rooms(
     await assert_start_refused(hass, robot)
 
 
+@pytest.mark.parametrize(
+    ("paused", "state"),
+    [(0, "returning"), (1, "paused")],
+)
+async def test_return_to_wash_the_mop(
+    hass: HomeAssistant, mqtt: AsyncMock, robot: FakeRobot, paused: int, state: str
+) -> None:
+    """The robot returns while it goes to its station to wash the mop."""
+    for data, expected in (
+        (work_state(kind="auto"), "cleaning"),
+        (work_state(kind="auto", paused=paused, station="goWashing"), state),
+        (work_state(kind="auto", station="washing"), "docked"),
+        (work_state(kind="auto"), "cleaning"),
+    ):
+        await push(hass, mqtt, robot, "onWorkState", data)
+        assert value(hass, "vacuum", "vacuum") == expected
+
+
 @pytest.fixture
 def running(robot: FakeRobot, request: pytest.FixtureRequest) -> None:
     """Let a job run before Home Assistant starts."""

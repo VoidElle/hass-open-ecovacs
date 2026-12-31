@@ -280,6 +280,12 @@ class DeviceExtras:
             # A docked robot stays docked
             self._device.events.notify(StateEvent(State.IDLE))
         self.video_job = False
+        if isinstance(station, Mapping) and station.get("state") == "goWashing":
+            # deebot-client ignores this station state, the robot would keep
+            # cleaning until it is in its station
+            self._device.events.notify(
+                StateEvent(State.PAUSED if data.get("paused") == 1 else State.RETURNING)
+            )
         clean = robot.get("cleanState")
         kind = clean.get("type") if isinstance(clean, Mapping) else None
         if kind == "freeClean" and robot.get("state") == "cleaning":

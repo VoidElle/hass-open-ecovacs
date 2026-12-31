@@ -107,6 +107,8 @@ map, no-go zones and carpets.
   Cleaning single rooms is tried on the T50.
 - **Live view** with little delay: the browser connects to the robot itself
   (WebRTC). Works on the T50, also over a mobile network.
+- **Returning to wash the mop**: the vacuum shows returning, not cleaning, while
+  it goes back to its station in the middle of a cleaning.
 - **Sensors**: current room, progress of cleaning and mop washing, rooms left,
   station firmware, distance from the station, robot position.
 - **Errors**: those of the station, such as a full dirty water tank, and

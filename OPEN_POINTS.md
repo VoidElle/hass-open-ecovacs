@@ -1,6 +1,6 @@
 # Open points
 
-What is left, as of 2026-12-27, version `1.0.0`. Remove a point when it is
+What is left, as of 2026-12-31, version `1.0.1`. Remove a point when it is
 done and record the result in the [README](README.md). Numbers in brackets are
 the features of its table.
 
@@ -21,6 +21,7 @@ Built and tested only with a simulated robot.
 | Number of passes (5) | Set 2, clean one room: does it clean twice? |
 | Drive (38) | Backward and turns. Forward and stop work |
 | Return to base (39) | Not recorded as tried |
+| Returning to wash the mop | During a cleaning with the mop: does the vacuum show returning, then docked, then cleaning? The message of the robot was seen, the new state not yet |
 | Zone cleaning | One small zone: check corner order and coordinates against the map. Format from another model |
 | Map of the last cleaning | Does the image appear after a cleaning? If not, see the debug log for a refused host |
 | Rooms left | A cleaning of several rooms. Seen only with one |

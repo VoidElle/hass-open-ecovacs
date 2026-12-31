@@ -65,6 +65,8 @@ Point and patrol are refused (`async_start_video_job` in `drive.py`) when the st
 ### Start during a room cleaning
 `start` with type `auto` replaces a running room cleaning with one of the whole home, and the robot shows `docked` while it washes the mop for that job. So `DeviceExtras` follows `onWorkState` (`cleanState.type` `freeClean`) and `vacuum.start` then raises `room_cleaning_running`, or sends `resume` if paused. An accepted room command counts for 60 s without a message, and an `idle` in that time is ignored as it may be late. Forgotten on another job, on idle, on stop, on return to base and offline. Verified on `npwtuz`, also that `start` is refused during the mop wash.
 
+When the robot goes back to wash the mop in the middle of a job, `stationState.state` is `goWashing` while `robotState.state` stays `cleaning` (seen on `npwtuz`). `deebot-client` 18.9.0 does not know it and drops the message, so `DeviceExtras` reports `returning`, or paused. It can go once the library maps it.
+
 `onWorkState` is only pushed on a change, so after a restart the state has to be asked for. `getCleanInfo_V2`, which `deebot-client` uses for `npwtuz`, answers `idle` in the middle of a `freeClean` job (seen while `getWorkState` said `cleaning` and `washing`). `with_work_state` in `commands.py` replaces it with `GetWorkState`, whose answer goes through the same path as a pushed `onWorkState`. It can go once the profile in `deebot-client` uses `getWorkState`.
 
 ## Settings (`extras.py`)
