@@ -356,6 +356,9 @@
             "rooms_left": {
                 "name": "Stanze rimanenti"
             },
+            "rooms_unfinished": {
+                "name": "Stanze da finire"
+            },
             "station_distance": {
                 "name": "Distanza dalla base"
             },

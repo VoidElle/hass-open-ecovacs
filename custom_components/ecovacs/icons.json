@@ -289,6 +289,9 @@
       "rooms_left": {
         "default": "mdi:floor-plan"
       },
+      "rooms_unfinished": {
+        "default": "mdi:floor-plan"
+      },
       "station_distance": {
         "default": "mdi:map-marker-distance"
       },

@@ -43,6 +43,11 @@ _ROOM_JOB_CONFIRM_TIMEOUT = 60
 _JOB_ROOM = 1
 _JOB_ROOM_DONE = 3
 
+VACUUM = "vacuum"
+MOP = "mop"
+# The mode of a room in a job. Any other one does both at once
+_JOB_WORK = {1: (VACUUM,), 2: (MOP,)}
+
 # videoState types of go to point and patrol, in the robot state "video"
 _VIDEO_JOBS = frozenset({"mappointing", "patrolling"})
 
@@ -178,6 +183,30 @@ def rooms_left(data: Mapping[str, Any]) -> int:
             and item.get("status") != _JOB_ROOM_DONE
         }
     )
+
+
+type RoomWork = tuple[int, str]
+
+
+def job_rooms(data: Mapping[str, Any]) -> dict[RoomWork, bool]:
+    """Return for each room and kind of work of the job if it is done."""
+    content = data.get("content")
+    if not isinstance(content, list):
+        return {}
+    work: dict[RoomWork, bool] = {}
+    for item in content:
+        if (
+            not isinstance(item, Mapping)
+            or item.get("type") != _JOB_ROOM
+            or not isinstance(room := item.get("id"), int)
+        ):
+            continue
+        settings = item.get("cleanSet")
+        mode = settings.get("mode") if isinstance(settings, Mapping) else None
+        done = item.get("status") == _JOB_ROOM_DONE
+        for kind in _JOB_WORK.get(mode, (VACUUM, MOP)):
+            work[room, kind] = work.get((room, kind), True) and done
+    return work
 
 
 class DeviceExtras:

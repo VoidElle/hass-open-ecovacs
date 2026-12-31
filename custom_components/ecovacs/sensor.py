@@ -47,9 +47,10 @@ from homeassistant.const import (
     UnitOfLength,
     UnitOfTime,
 )
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.icon import icon_for_battery_level
+from homeassistant.helpers.restore_state import RestoreEntity
 from homeassistant.helpers.typing import StateType, Undefined
 
 from .const import LEGACY_SUPPORTED_LIFESPANS, SUPPORTED_LIFESPANS
@@ -65,10 +66,14 @@ from .entity import (
 from .errors import describe_error
 from .extras import (
     JOB_ROOMS,
+    MOP,
     STATION_INFO,
     STATION_STATE,
+    VACUUM,
     WORK_PROGRESS,
+    RoomWork,
     Setting,
+    job_rooms,
     rooms_left,
     station_errors,
 )
@@ -317,6 +322,11 @@ EXTRA_SENSOR_DESCRIPTIONS = (
 )
 
 
+ROOMS_UNFINISHED_DESCRIPTION = SensorEntityDescription(
+    key="rooms_unfinished", translation_key="rooms_unfinished"
+)
+
+
 async def async_setup_entry(
     hass: HomeAssistant,
     config_entry: EcovacsConfigEntry,
@@ -396,6 +406,13 @@ async def async_setup_entry(
         EcovacsStationErrorSensor,
         STATION_STATE,
         STATION_ERROR_DESCRIPTION,
+    )
+    async_add_extra_entities(
+        controller,
+        async_add_entities,
+        EcovacsRoomsUnfinishedSensor,
+        JOB_ROOMS,
+        ROOMS_UNFINISHED_DESCRIPTION,
     )
     for description in EXTRA_SENSOR_DESCRIPTIONS:
         async_add_extra_entities(
@@ -685,6 +702,65 @@ class EcovacsExtraSensor(EcovacsExtraEntity, SensorEntity):
     def native_value(self) -> StateType:
         """Return the value."""
         return self.entity_description.value_fn(self._data)
+
+
+class EcovacsRoomsUnfinishedSensor(EcovacsExtraEntity, RestoreEntity, SensorEntity):
+    """Rooms that jobs ended without finishing.
+
+    The attributes hold the room ids to vacuum and to mop. A later job that does
+    the work takes the room out again.
+    """
+
+    def __init__(self, *args: Any) -> None:
+        """Initialize entity."""
+        super().__init__(*args)
+        self._job: dict[RoomWork, bool] = {}
+        self._job_id: Any = None
+        self._unfinished: set[RoomWork] = set()
+
+    @override
+    async def async_added_to_hass(self) -> None:
+        """Restore the rooms and follow the jobs."""
+        if state := await self.async_get_last_state():
+            self._unfinished = {
+                (room, kind)
+                for kind in (VACUUM, MOP)
+                for room in state.attributes.get(kind) or ()
+            }
+        self._follow_job()
+        # Before the listener that writes the state
+        self.async_on_remove(self._extras.async_listen(self._setting, self._follow_job))
+        await super().async_added_to_hass()
+
+    @callback
+    def _follow_job(self) -> None:
+        """Keep the rooms of the running job, and count them when it ended."""
+        job = job_rooms(self._data)
+        job_id = self._data.get("cid")
+        if self._job and (not job or job_id != self._job_id):
+            for work, done in self._job.items():
+                if done:
+                    self._unfinished.discard(work)
+                else:
+                    self._unfinished.add(work)
+        self._job = job
+        self._job_id = job_id
+
+    def _rooms(self, kind: str) -> list[int]:
+        """Return the rooms a kind of work is missing in."""
+        return sorted(room for room, work in self._unfinished if work == kind)
+
+    @property
+    @override
+    def native_value(self) -> int:
+        """Return the number of rooms."""
+        return len({room for room, _ in self._unfinished})
+
+    @property
+    @override
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Return the rooms of each kind of work."""
+        return {kind: self._rooms(kind) for kind in (VACUUM, MOP)}
 
 
 class EcovacsStationErrorSensor(EcovacsExtraEntity, SensorEntity):

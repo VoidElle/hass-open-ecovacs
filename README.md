@@ -109,6 +109,9 @@ map, no-go zones and carpets.
   (WebRTC). Works on the T50, also over a mobile network.
 - **Returning to wash the mop**: the vacuum shows returning, not cleaning, while
   it goes back to its station in the middle of a cleaning.
+- **Rooms unfinished**: a sensor with the rooms a cleaning ended without
+  finishing, such as after a pause that lasted too long. Its attributes `vacuum`
+  and `mop` hold the room ids. A later cleaning that does the work clears them.
 - **Sensors**: current room, progress of cleaning and mop washing, rooms left,
   station firmware, distance from the station, robot position.
 - **Errors**: those of the station, such as a full dirty water tank, and

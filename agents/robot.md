@@ -88,9 +88,13 @@ When the robot goes back to wash the mop in the middle of a job, `stationState.s
 | `STATION_STATE` | `getStationState` | `content.error` list, read only |
 | `WORK_PROGRESS` | `getWorkProgressReport` | `clean`, `wash` in percent, pushed every second while washing. `dry` stays 0 also while drying, so it has no sensor |
 | `STATION_INFO` | `getStationInfo` | `wkVer` firmware of the station, `model` |
-| `JOB_ROOMS` | `getCleanDataUpdate_V3` | `content`: a room per pass with `id`, `type` 1, `status` 1 waiting, 2 running, 3 done (seen with a job of one room) |
+| `JOB_ROOMS` | `getCleanDataUpdate_V3` | `content`: a room per pass with `id`, `type` 1, `status` 1 waiting, 2 running, 3 done (seen with a job of the whole home). `cleanSet.mode` 1 vacuum, 2 mop; "vacuum, then mop" lists every room twice. A finished job reports the last room done before `content` gets empty, an ended one does not |
 
 The get commands above `DO_NOT_DISTURB` and the last four of the table are answered by the T50. Those of `SWITCH_STATES`, `FILL_LIGHT`, `CHARGE_TIME` and `AUTO_EMPTY` are too: the entities of 2026.12.3.17 show the robot's values. No setting was changed from Home Assistant yet. `getCfState` is answered by the T50 (`enable`, `error`, `state`), as are all five `getSwitchState` names and `getVideoRemind`.
+
+`rooms_unfinished` (`sensor.py`) keeps the work of a job that was not done when it ended, and is restored after a restart. That mode 0 vacuums and mops at once is inferred.
+
+A cleaning paused for exactly one hour was ended by the robot, without a command (seen once on `npwtuz`, `trigger` 9 in the empty `onCleanDataUpdate_V3`). No setting for it is known.
 
 How it works:
 - `async_start` probes every setting in a background task and retries what got no answer. An entity is only added once the robot answered, through `async_when_supported`.

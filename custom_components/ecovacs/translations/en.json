@@ -432,6 +432,9 @@
             "rooms_left": {
                 "name": "Rooms left"
             },
+            "rooms_unfinished": {
+                "name": "Rooms unfinished"
+            },
             "station_distance": {
                 "name": "Distance from station"
             },

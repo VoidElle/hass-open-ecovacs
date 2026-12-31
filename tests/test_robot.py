@@ -435,6 +435,49 @@ async def test_job_sensors(
     assert value(hass, "sensor", "rooms_left") == "2"
 
 
+def job(cid: int, *rooms: tuple[int, int, int]) -> dict:
+    """Return the data of a job from rooms, modes and statuses."""
+    return {
+        "cid": cid,
+        "content": [
+            {"id": room, "status": status, "type": 1, "cleanSet": {"mode": mode}}
+            for room, mode, status in rooms
+        ],
+    }
+
+
+async def test_rooms_unfinished(
+    hass: HomeAssistant, mqtt: AsyncMock, robot: FakeRobot, entry: ConfigEntry
+) -> None:
+    """Rooms a job did not finish are kept until a later job does them."""
+
+    def unfinished() -> tuple[str, list[int], list[int]]:
+        state = hass.states.get(entity(hass, "sensor", "rooms_unfinished"))
+        return state.state, state.attributes["vacuum"], state.attributes["mop"]
+
+    async def report(data: dict) -> None:
+        await push(hass, mqtt, robot, "onCleanDataUpdate_V3", data)
+
+    assert unfinished() == ("0", [], [])
+    await report(job(1, (5, 1, 3), (6, 1, 3), (5, 2, 3), (6, 2, 2)))
+    # Only once the job ended
+    assert unfinished() == ("0", [], [])
+    await report(job(1))
+    assert unfinished() == ("1", [], [6])
+
+    # A job that replaces another one ends it, mode 0 vacuums and mops
+    await report(job(2, (7, 0, 1), (5, 1, 2)))
+    await report(job(3, (6, 2, 3), (7, 1, 3)))
+    assert unfinished() == ("3", [5, 7], [6, 7])
+    await report(job(3))
+    assert unfinished() == ("2", [5], [7])
+
+    await hass.config_entries.async_reload(entry.entry_id)
+    for _ in range(5):
+        await hass.async_block_till_done()
+    assert unfinished() == ("2", [5], [7])
+
+
 async def test_messages_and_station_error(
     hass: HomeAssistant, mqtt: AsyncMock, robot: FakeRobot
 ) -> None:
