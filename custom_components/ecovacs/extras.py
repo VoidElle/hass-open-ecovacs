@@ -12,7 +12,7 @@ NOTICE) from deebot-client issues #555, #2027 and #2028.
 """
 
 import asyncio
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 import json
 import logging
@@ -47,6 +47,9 @@ VACUUM = "vacuum"
 MOP = "mop"
 # The mode of a room in a job. Any other one does both at once
 _JOB_WORK = {1: (VACUUM,), 2: (MOP,)}
+
+# Type of the rooms among the parts of a map
+_MAP_ROOMS = "ar"
 
 # videoState types of go to point and patrol, in the robot state "video"
 _VIDEO_JOBS = frozenset({"mappointing", "patrolling"})
@@ -226,6 +229,8 @@ class DeviceExtras:
         self.moving = False
         # Going to a point or patrolling
         self.video_job = False
+        # Called with the rooms of a map when they change
+        self.on_map_rooms: Callable[[Mapping[str, Any]], None] | None = None
         self.room_job_paused = False
         self._room_job_reported = False
         self._room_job_expected_until = 0.0
@@ -348,6 +353,16 @@ class DeviceExtras:
         self._notify_off_dock(State.IDLE)
 
     @callback
+    def _follow_map_rooms(self, data: Any) -> None:
+        """Pass on the rooms of a map, also changed when their order is."""
+        if (
+            self.on_map_rooms
+            and isinstance(data, Mapping)
+            and data.get("type") == _MAP_ROOMS
+        ):
+            self.on_map_rooms(data)
+
+    @callback
     def _notify_off_dock(self, state: State) -> None:
         """Report the state of a robot that is not in its station.
 
@@ -368,6 +383,7 @@ class DeviceExtras:
         follow = {
             "onWorkState": self._follow_room_job,
             "onChargeState": self._follow_charger,
+            "onMapSet_V2": self._follow_map_rooms,
         }.get(name)
         if not settings and follow is None:
             return

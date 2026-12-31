@@ -12,6 +12,7 @@ from deebot_client.rs.util import decompress_base64_data
 type Outline = list[tuple[float, float]]
 
 _ROOM_LAYER = "2"
+_ROOM_POSITION = 4
 
 
 def parse_outline(points: Sequence[str]) -> Outline:
@@ -38,6 +39,19 @@ def parse_map_info(info: str) -> dict[int, Outline]:
             room_id, *points = entry.split(";")
             outlines[int(room_id)] = parse_outline(points)
     return outlines
+
+
+def parse_sequence(subsets: str) -> list[int]:
+    """Return the room ids in the saved cleaning order, none without one.
+
+    A room is a list of strings: its id, its name, ..., and at index 4 its
+    position from 1, 0 if it has none. Raises ValueError if malformed.
+    """
+    positions: dict[int, int] = {}
+    for room in json.loads(decompress_base64_data(subsets)):
+        if position := int(room[_ROOM_POSITION]):
+            positions[int(room[0])] = position
+    return sorted(positions, key=positions.__getitem__)
 
 
 def room_at(outlines: Mapping[int, Outline], x: float, y: float) -> int | None:

@@ -55,7 +55,7 @@ tried from Home Assistant yet**, so the table says what is known:
 | 3 | Water flow | number, 0 to 50 | Upstream; scale not compared with the app |
 | 4 | Cleaning speed | select | Added |
 | 5 | Number of passes | number | Upstream; effect on room cleaning not known |
-| 6 | Room sequence | action `ecovacs.set_room_sequence` | Added; the saved sequence is not shown |
+| 6 | Room sequence | action `ecovacs.set_room_sequence`, and the attribute `room_sequence` of the vacuum | Saving is added, tried; showing it is added |
 | 7 | Resume automatically | switch continuous cleaning | Upstream |
 | 8 | Do not disturb | switch and two times | Added |
 | 9 | Clean along the floor direction | switch | Added |

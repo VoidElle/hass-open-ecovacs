@@ -233,6 +233,11 @@ def _video_job(act: str, kind: str) -> RawCommand:
     )
 
 
+def get_map_rooms(map_id: str) -> RawCommand:
+    """Return the command that asks for the rooms of a map with their order."""
+    return RawCommand("getMapSet_V2", {"mid": map_id, "type": "ar"})
+
+
 def set_room_sequence(
     map_id: str, rooms: Iterable[int], sequence: Sequence[int]
 ) -> RawCommand:

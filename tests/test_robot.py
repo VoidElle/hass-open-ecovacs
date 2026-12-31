@@ -3,6 +3,7 @@
 import asyncio
 import base64
 from collections.abc import AsyncGenerator
+from compression import zstd
 import json
 import logging
 import lzma
@@ -1838,6 +1839,49 @@ async def test_room_sequence(
             ],
         },
     )
+
+
+def map_rooms(*positions: int, map_id: str = "100") -> dict:
+    """Return the rooms 5, 6 and 7 of a map with their positions."""
+    rooms = [
+        [str(room), "Name", "0", "", str(position), "0", "0", "1-0-2", " ", "1"]
+        for room, position in enumerate(positions, 5)
+    ]
+    packed = base64.b64encode(zstd.compress(json.dumps(rooms).encode())).decode()
+    return {"mid": map_id, "type": "ar", "subsets": packed}
+
+
+async def test_saved_room_sequence(
+    hass: HomeAssistant, mqtt: AsyncMock, robot: FakeRobot, entry: ConfigEntry
+) -> None:
+    """The saved order is read once and follows the robot."""
+
+    def sequence() -> list[int] | None:
+        state = hass.states.get(entity(hass, "vacuum", "vacuum"))
+        return state.attributes.get("room_sequence")
+
+    async def names(*rooms: Room) -> None:
+        entry.runtime_data.devices[0].events.notify(RoomsEvent("100", list(rooms)))
+        await hass.async_block_till_done()
+
+    assert sequence() is None
+    robot.settings["MapSet_V2"] = map_rooms(2, 0, 1)
+    await names(Room("Kitchen", 5, ""), Room("Bathroom", 6, ""))
+    assert sequence() == [7, 5]
+    await names(Room("Kitchen", 5, ""), Room("Bath", 6, ""))
+    assert [name for name, _ in robot.sent].count("getMapSet_V2") == 1
+
+    await push(hass, mqtt, robot, "onMapSet_V2", map_rooms(0, 0, 0))
+    assert sequence() == []
+    await push(hass, mqtt, robot, "onMapSet_V2", map_rooms(3, 2, 1))
+    assert sequence() == [7, 6, 5]
+    for other in (
+        map_rooms(1, 2, 3, map_id="200"),
+        map_rooms(1, 2, 3) | {"type": "vw"},
+        map_rooms(1, 2, 3) | {"subsets": "junk"},
+    ):
+        await push(hass, mqtt, robot, "onMapSet_V2", other)
+        assert sequence() == [7, 6, 5]
 
 
 @pytest.mark.usefixtures("mapped")

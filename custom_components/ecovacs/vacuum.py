@@ -37,6 +37,7 @@ from .commands import (
     async_execute,
     free_clean_rooms,
     free_clean_zones,
+    get_map_rooms,
     go_to_point,
     needs_free_clean,
     set_room_sequence,
@@ -47,6 +48,7 @@ from .controller import EcovacsConfigEntry
 from .drive import async_start_video_job
 from .entity import EcovacsEntity, EcovacsLegacyEntity
 from .extras import DeviceExtras
+from .rooms import parse_sequence
 from .util import get_name_key
 
 _LOGGER = logging.getLogger(__name__)
@@ -254,6 +256,7 @@ _STATE_TO_VACUUM_STATE = {
 }
 
 _ATTR_ROOMS = "rooms"
+_ATTR_ROOM_SEQUENCE = "room_sequence"
 
 
 class EcovacsVacuum(
@@ -262,7 +265,7 @@ class EcovacsVacuum(
 ):
     """Ecovacs vacuum."""
 
-    _unrecorded_attributes = frozenset({_ATTR_ROOMS})
+    _unrecorded_attributes = frozenset({_ATTR_ROOMS, _ATTR_ROOM_SEQUENCE})
 
     _attr_supported_features = (
         VacuumEntityFeature.PAUSE
@@ -284,6 +287,9 @@ class EcovacsVacuum(
         self._extras = extras
 
         self._room_event: RoomsEvent | None = None
+        # None as long as it is not known
+        self._room_sequence: list[int] | None = None
+        self._sequence_map: str | None = None
         self._maps: dict[str, Map] = {}
         self._clean_count = 1
 
@@ -328,7 +334,11 @@ class EcovacsVacuum(
                 self._room_event = event
                 self._check_segments_changed()
                 self.async_write_ha_state()
+                await self._read_room_sequence()
 
+            if self._device.device_info["class"] in ROOM_SEQUENCE_CLASSES:
+                self._extras.on_map_rooms = self._update_room_sequence
+                self.async_on_remove(self._forget_map_rooms)
             self._subscribe(map_caps.rooms.event, on_rooms)
 
             async def on_map_info(event: CachedMapInfoEvent) -> None:
@@ -336,6 +346,44 @@ class EcovacsVacuum(
                 self._check_segments_changed()
 
             self._subscribe(map_caps.cached_info.event, on_map_info)
+
+    @callback
+    def _forget_map_rooms(self) -> None:
+        """Stop following the rooms."""
+        self._extras.on_map_rooms = None
+
+    async def _read_room_sequence(self) -> None:
+        """Ask for the saved order of the rooms, once for each map.
+
+        deebot-client reads it with the names of the rooms and drops it. Changes
+        are sent by the robot.
+        """
+        if (
+            self._room_event is None
+            or self._sequence_map == self._room_event.map_id
+            or self._device.device_info["class"] not in ROOM_SEQUENCE_CLASSES
+        ):
+            return
+        self._sequence_map = map_id = self._room_event.map_id
+        self._room_sequence = None
+        command = get_map_rooms(map_id)
+        await self._device.execute_command(command)
+        if command.ok and isinstance(command.data, Mapping):
+            self._update_room_sequence(command.data)
+        else:
+            self._sequence_map = None
+
+    @callback
+    def _update_room_sequence(self, data: Mapping[str, Any]) -> None:
+        """Take the saved order of the rooms of the map in use."""
+        if self._room_event is None or data.get("mid") != self._room_event.map_id:
+            return
+        try:
+            self._room_sequence = parse_sequence(data["subsets"])
+        except (KeyError, IndexError, TypeError, ValueError) as err:
+            _LOGGER.debug("Could not read the room sequence: %r", err)
+            return
+        self.async_write_ha_state()
 
     @property
     @override
@@ -361,9 +409,10 @@ class EcovacsVacuum(
                 # Convert from int to list
                 rooms[room_name] = [room_values, room.id]
 
-        return {
-            _ATTR_ROOMS: rooms,
-        }
+        attributes: dict[str, Any] = {_ATTR_ROOMS: rooms}
+        if self._room_sequence is not None:
+            attributes[_ATTR_ROOM_SEQUENCE] = self._room_sequence
+        return attributes
 
     @override
     async def async_set_fan_speed(self, fan_speed: str, **kwargs: Any) -> None:

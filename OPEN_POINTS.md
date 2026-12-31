@@ -1,6 +1,6 @@
 # Open points
 
-What is left, as of 2026-12-31, version `1.1.0`. Remove a point when it is
+What is left, as of 2026-12-31, version `1.2.0`. Remove a point when it is
 done and record the result in the [README](README.md). Numbers in brackets are
 the features of its table.
 
@@ -17,7 +17,7 @@ Built and tested only with a simulated robot.
 | Video settings (31-33) | Do the three selects appear without an open video? Does the quality change the video in Home Assistant, which uses another connection than the app? |
 | Patrol (36) | Start, pause, stop, return to base. State during it: idle or paused, then docked |
 | Go to a point (35) | First a point the app has saved, then another one: only saved ones were seen to be accepted |
-| Room sequence (6) | Save one and compare in the app, reset with `[]`. Do a room cleaning and one of the whole home follow it? |
+| Room sequence (6) | Saving one is tried and shown by the app. Reset it with `[]`. Does the attribute `room_sequence` follow a change in the app? Do a room cleaning and one of the whole home follow the order? The job lists its rooms in `onCleanDataUpdate_V3` |
 | Number of passes (5) | Set 2, clean one room: does it clean twice? |
 | Drive (38) | Backward and turns. Forward and stop work |
 | Return to base (39) | Not recorded as tried |
@@ -70,8 +70,6 @@ hash of the video PIN and temporary credentials**: never share or commit it.
 
 ## 3. To build
 
-- **Show the saved room sequence (6).** Element 4 (from 0) of a room in the answer
-  of `getMapSet_V2`; `deebot-client` drops it, so it needs an own read.
 - **Scenarios.** `getQuickCommand` lists them, the fields of an entry are not
   known: read it from a robot with a saved scenario. Then a select and a button.
 - **Pets and stain detection.** The robot reports the settings, the set commands
