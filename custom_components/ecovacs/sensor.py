@@ -2,6 +2,7 @@
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, fields, replace
+from datetime import datetime
 import logging
 import math
 from typing import Any, Self, override
@@ -49,9 +50,11 @@ from homeassistant.const import (
 )
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.helpers.event import async_track_time_change
 from homeassistant.helpers.icon import icon_for_battery_level
 from homeassistant.helpers.restore_state import RestoreEntity
 from homeassistant.helpers.typing import StateType, Undefined
+from homeassistant.util import dt as dt_util
 
 from .const import LEGACY_SUPPORTED_LIFESPANS, SUPPORTED_LIFESPANS
 from .controller import EcovacsConfigEntry
@@ -704,11 +707,15 @@ class EcovacsExtraSensor(EcovacsExtraEntity, SensorEntity):
         return self.entity_description.value_fn(self._data)
 
 
-class EcovacsRoomsUnfinishedSensor(EcovacsExtraEntity, RestoreEntity, SensorEntity):
-    """Rooms that jobs ended without finishing.
+ATTR_LAST_INTERRUPTED = "last_interrupted"
 
-    The attributes hold the room ids to vacuum and to mop. A later job that does
-    the work takes the room out again.
+
+class EcovacsRoomsUnfinishedSensor(EcovacsExtraEntity, RestoreEntity, SensorEntity):
+    """Rooms that the jobs of today ended without finishing.
+
+    The attributes hold the room ids to vacuum and to mop, and when the last job
+    was cut short. A later job that does the work takes the room out again, and
+    so does a new day.
     """
 
     def __init__(self, *args: Any) -> None:
@@ -717,11 +724,18 @@ class EcovacsRoomsUnfinishedSensor(EcovacsExtraEntity, RestoreEntity, SensorEnti
         self._job: dict[RoomWork, bool] = {}
         self._job_id: Any = None
         self._unfinished: set[RoomWork] = set()
+        self._interrupted: datetime | None = None
 
     @override
     async def async_added_to_hass(self) -> None:
         """Restore the rooms and follow the jobs."""
-        if state := await self.async_get_last_state():
+        if (
+            (state := await self.async_get_last_state())
+            and (last := state.attributes.get(ATTR_LAST_INTERRUPTED))
+            and (interrupted := dt_util.parse_datetime(last))
+            and dt_util.as_local(interrupted).date() == dt_util.now().date()
+        ):
+            self._interrupted = interrupted
             self._unfinished = {
                 (room, kind)
                 for kind in (VACUUM, MOP)
@@ -730,7 +744,18 @@ class EcovacsRoomsUnfinishedSensor(EcovacsExtraEntity, RestoreEntity, SensorEnti
         self._follow_job()
         # Before the listener that writes the state
         self.async_on_remove(self._extras.async_listen(self._setting, self._follow_job))
+        self.async_on_remove(
+            async_track_time_change(
+                self.hass, self._start_day, hour=0, minute=0, second=0
+            )
+        )
         await super().async_added_to_hass()
+
+    @callback
+    def _start_day(self, _: datetime) -> None:
+        """Forget the rooms of the day before, but not the running job."""
+        self._unfinished.clear()
+        self.async_write_ha_state()
 
     @callback
     def _follow_job(self) -> None:
@@ -743,6 +768,8 @@ class EcovacsRoomsUnfinishedSensor(EcovacsExtraEntity, RestoreEntity, SensorEnti
                     self._unfinished.discard(work)
                 else:
                     self._unfinished.add(work)
+            if not all(self._job.values()):
+                self._interrupted = dt_util.now()
         self._job = job
         self._job_id = job_id
 
@@ -759,8 +786,13 @@ class EcovacsRoomsUnfinishedSensor(EcovacsExtraEntity, RestoreEntity, SensorEnti
     @property
     @override
     def extra_state_attributes(self) -> dict[str, Any]:
-        """Return the rooms of each kind of work."""
-        return {kind: self._rooms(kind) for kind in (VACUUM, MOP)}
+        """Return the rooms of each kind of work and when the last job was cut short."""
+        return {
+            **{kind: self._rooms(kind) for kind in (VACUUM, MOP)},
+            ATTR_LAST_INTERRUPTED: self._interrupted.isoformat()
+            if self._unfinished and self._interrupted
+            else None,
+        }
 
 
 class EcovacsStationErrorSensor(EcovacsExtraEntity, SensorEntity):

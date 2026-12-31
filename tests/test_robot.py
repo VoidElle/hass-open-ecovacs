@@ -4,6 +4,7 @@ import asyncio
 import base64
 from collections.abc import AsyncGenerator
 from compression import zstd
+from datetime import datetime, timedelta
 import json
 import logging
 import lzma
@@ -35,7 +36,7 @@ import pytest
 import voluptuous as vol
 from webrtc_models import RTCIceCandidateInit
 
-from custom_components.ecovacs import drive, live_view
+from custom_components.ecovacs import drive, live_view, sensor
 from custom_components.ecovacs.config_flow import EcovacsConfigFlow
 from custom_components.ecovacs.diagnostics import async_get_config_entry_diagnostics
 from custom_components.ecovacs.extras import WASH_INFO, DeviceExtras
@@ -48,6 +49,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.requirements import RequirementsNotFound
+from homeassistant.util import dt as dt_util
 
 from .conftest import FakeRobot
 
@@ -477,6 +479,76 @@ async def test_rooms_unfinished(
     for _ in range(5):
         await hass.async_block_till_done()
     assert unfinished() == ("2", [5], [7])
+
+
+async def test_rooms_unfinished_today(
+    hass: HomeAssistant,
+    mqtt: AsyncMock,
+    robot: FakeRobot,
+    entry: ConfigEntry,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Only the jobs of today count, and each one cut short is told apart."""
+
+    def unfinished() -> tuple[str, list[int], str | None]:
+        state = hass.states.get(entity(hass, "sensor", "rooms_unfinished"))
+        return (
+            state.state,
+            state.attributes["mop"],
+            state.attributes["last_interrupted"],
+        )
+
+    async def report(data: dict) -> None:
+        await push(hass, mqtt, robot, "onCleanDataUpdate_V3", data)
+
+    async def cut_short(cid: int, room: int) -> str:
+        await report(job(cid, (room, 2, 2)))
+        await report(job(cid))
+        return dt_util.now().isoformat()
+
+    async def reload() -> None:
+        await hass.config_entries.async_reload(entry.entry_id)
+        for _ in range(5):
+            await hass.async_block_till_done()
+
+    def move_to(time: datetime) -> None:
+        monkeypatch.setattr(dt_util, "now", lambda time_zone=None: time)
+
+    new_day = MagicMock()
+    monkeypatch.setattr(sensor, "async_track_time_change", new_day)
+    day = dt_util.start_of_local_day() + timedelta(days=1)
+    move_to(day + timedelta(hours=9))
+    first = await cut_short(1, 5)
+    assert unfinished() == ("1", [5], first)
+
+    # The same room again changes only the time
+    move_to(day + timedelta(hours=15))
+    second = await cut_short(2, 5)
+    assert second != first
+    assert unfinished() == ("1", [5], second)
+    await reload()
+    assert unfinished() == ("1", [5], second)
+
+    # A new day forgets it, but not a job that runs over midnight
+    await report(job(3, (6, 2, 2)))
+    midnight = day + timedelta(days=1)
+    move_to(midnight)
+    assert new_day.call_args.kwargs == {"hour": 0, "minute": 0, "second": 0}
+    new_day.call_args.args[1](midnight)
+    assert unfinished() == ("0", [], None)
+    await report(job(3))
+    assert unfinished()[:2] == ("1", [6])
+
+    # Nor is it restored on a later day
+    move_to(midnight + timedelta(days=1, hours=9))
+    await reload()
+    assert unfinished() == ("0", [], None)
+
+    # Doing the room leaves nothing
+    await cut_short(4, 7)
+    await report(job(5, (7, 2, 3)))
+    await report(job(5))
+    assert unfinished() == ("0", [], None)
 
 
 async def test_messages_and_station_error(

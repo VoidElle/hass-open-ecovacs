@@ -92,7 +92,7 @@ When the robot goes back to wash the mop in the middle of a job, `stationState.s
 
 The get commands above `DO_NOT_DISTURB` and the last four of the table are answered by the T50. Those of `SWITCH_STATES`, `FILL_LIGHT`, `CHARGE_TIME` and `AUTO_EMPTY` are too: the entities of 2026.12.3.17 show the robot's values. No setting was changed from Home Assistant yet. `getCfState` is answered by the T50 (`enable`, `error`, `state`), as are all five `getSwitchState` names and `getVideoRemind`.
 
-`rooms_unfinished` (`sensor.py`) keeps the work of a job that was not done when it ended, and is restored after a restart. That mode 0 vacuums and mops at once is inferred.
+`rooms_unfinished` (`sensor.py`) keeps the work of a job that was not done when it ended, and is restored after a restart of the same day. It starts from zero at midnight, local time; a job that runs over midnight counts for the day it ends. `last_interrupted` changes with every job cut short, also when the rooms stay the same. That mode 0 vacuums and mops at once is inferred.
 
 A cleaning paused for exactly one hour was ended by the robot, without a command (seen once on `npwtuz`, `trigger` 9 in the empty `onCleanDataUpdate_V3`). No setting for it is known.
 
